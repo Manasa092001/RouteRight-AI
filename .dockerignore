@@ -1,0 +1,14 @@
+.git
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.playwright-cli
+.aistudio
+server/data/*.json
+*.log
+*.pem
+*.key
+*credentials*.json
+service-account*.json

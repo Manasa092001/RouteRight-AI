@@ -1,0 +1,168 @@
+/**
+ * Purpose: Typed HTTP client for communicating with the RouteRight AI Express backend.
+ * Use cases: Calls server-side Gemini road scan, authorized URL fetch, road intelligence
+ * retrieval, human feedback submission, and standalone field report submission endpoints.
+ */
+
+import type {
+  AccessibilityStatus,
+  AnalyzeRoadApiResponse,
+  AnalyzeRoadRequestPayload,
+  ApiErrorPayload,
+  FieldRoadReportRecord,
+  HazardCategory,
+  HumanFeedbackRecord,
+  RoadIntelligenceSnapshot,
+  VehicleType,
+} from '../../shared/roadTypes';
+
+export class ApiClientError extends Error {
+  public readonly code: ApiErrorPayload['code'] | 'NETWORK_ERROR';
+  public readonly retryable: boolean;
+  public readonly guidance?: string;
+
+  constructor(payload: {
+    error: string;
+    code: ApiErrorPayload['code'] | 'NETWORK_ERROR';
+    retryable: boolean;
+    guidance?: string;
+  }) {
+    super(payload.error);
+    this.name = 'ApiClientError';
+    this.code = payload.code;
+    this.retryable = payload.retryable;
+    this.guidance = payload.guidance;
+  }
+}
+
+export interface ScannerConfigResponse {
+  modelName: string;
+  promptVersion?: string;
+  defaultAnalysisMode?: 'independent' | 'combined';
+  maxImagesPerScan: number;
+  maxSingleImageMb: number;
+  allowedMimeTypes: string[];
+  cachedEntries: number;
+}
+
+/**
+ * Parses an Express JSON response and raises a structured ApiClientError on non-2xx responses.
+ */
+async function parseJsonResponse<T>(response: Response): Promise<T> {
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) {
+    const errPayload = body as Partial<ApiErrorPayload> | null;
+    throw new ApiClientError({
+      error: errPayload?.error ?? `Request failed with status ${response.status}.`,
+      code: errPayload?.code ?? 'UPSTREAM_ERROR',
+      retryable: Boolean(errPayload?.retryable),
+      guidance: errPayload?.guidance,
+    });
+  }
+
+  return body as T;
+}
+
+/**
+ * Fetches non-sensitive server scanner configuration (configured Gemini model and limits).
+ */
+export async function fetchScannerConfig(): Promise<ScannerConfigResponse> {
+  const response = await fetch('/api/road-scan/config');
+  return parseJsonResponse<ScannerConfigResponse>(response);
+}
+
+/**
+ * Sends one or more road photographs to the server-side Gemini multimodal analysis route.
+ */
+export async function analyzeRoadPhotos(
+  payload: AnalyzeRoadRequestPayload,
+): Promise<AnalyzeRoadApiResponse> {
+  try {
+    const response = await fetch('/api/road-scan/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return await parseJsonResponse<AnalyzeRoadApiResponse>(response);
+  } catch (error) {
+    if (error instanceof ApiClientError) {
+      throw error;
+    }
+    throw new ApiClientError({
+      error: 'Unable to reach the RouteRight AI analysis server.',
+      code: 'NETWORK_ERROR',
+      retryable: true,
+      guidance: 'Check your connection and retry the scan.',
+    });
+  }
+}
+
+/**
+ * Fetches an authorized online road image via the server-side SSRF-protected proxy.
+ */
+export async function fetchOnlineRoadImage(url: string): Promise<{
+  dataUrl: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  label: string;
+}> {
+  const response = await fetch('/api/road-scan/fetch-url', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  return parseJsonResponse(response);
+}
+
+/**
+ * Loads the persisted Road Intelligence snapshot (AI observations, human feedback, field reports).
+ */
+export async function fetchRoadIntelligence(): Promise<RoadIntelligenceSnapshot> {
+  const response = await fetch('/api/intelligence');
+  return parseJsonResponse<RoadIntelligenceSnapshot>(response);
+}
+
+/**
+ * Submits a human vehicle accessibility correction stored separately from the AI observation.
+ */
+export async function submitHumanFeedback(input: {
+  observationId: string;
+  vehicle: VehicleType;
+  correctedStatus: AccessibilityStatus;
+  supportingObservation: string;
+  contributorName: string;
+  verificationContext: HumanFeedbackRecord['verificationContext'];
+}): Promise<{ feedback: HumanFeedbackRecord }> {
+  const response = await fetch('/api/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return parseJsonResponse(response);
+}
+
+/**
+ * Submits a standalone human field report from the Report Road tab.
+ */
+export async function submitFieldRoadReport(input: {
+  roadLabel: string;
+  areaContext: string;
+  reportedBy: string;
+  observedHazards: HazardCategory[];
+  vehicleGuidance: Record<VehicleType, AccessibilityStatus>;
+  fieldNotes: string;
+  temporaryCondition: boolean;
+  attachedPhotoPreview?: string;
+}): Promise<{ report: FieldRoadReportRecord }> {
+  const response = await fetch('/api/reports', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  return parseJsonResponse(response);
+}
