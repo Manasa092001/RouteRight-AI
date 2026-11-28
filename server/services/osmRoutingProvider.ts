@@ -8,6 +8,7 @@
  * AI Predictions vs. Unknown Conditions, and generates turn-by-turn steps + handoff links.
  */
 
+import { deriveEvidenceConfidence } from '../../shared/evidenceTypes';
 import type {
   BottleneckWarning,
   CandidateRouteEvaluation,
@@ -751,6 +752,26 @@ export function evaluateRealWorldOsmRoutes(params: {
       ...(route.osmAttributesSummary?.recordedTagsFound ?? []).map((t) => `OSM tag: ${t}`),
       ...(route.aiPredictions ?? []),
     ].slice(0, 5);
+
+    const confidenceEval = deriveEvidenceConfidence({
+      waysInspected: waysMatched,
+      verifiedRestrictionsCount: route.verifiedRestrictions?.length ?? 0,
+      evidenceCoveragePercent: route.evidenceCoveragePercent,
+      hasDirectValidation:
+        (route.verifiedRestrictions?.length ?? 0) > 0 ||
+        route.segments.some((s) => s.matchedEvidence.some((m) => m.sourceType === 'human_feedback')),
+    });
+    route.evidenceConfidence = confidenceEval.confidence;
+    route.evidenceConfidenceNote = confidenceEval.claimScopeNote;
+    route.distanceMeters = Math.round(route.totalDistanceKm * 1000);
+    route.estimatedDurationSeconds = Math.round(route.estimatedDurationMin * 60);
+    route.trafficDataAvailable = false;
+    route.sourceProvenance = [
+      `Routing: ${routingProfileUsed}`,
+      waysMatched > 0
+        ? `Road Attributes: Valhalla trace_attributes + Overpass OSM (${waysMatched} matched ways)`
+        : 'Road Attributes: Unavailable from Overpass/Valhalla (unverified)',
+    ];
     route.isRecommended = false;
 
     logInfo('evaluateRealWorldOsmRoutes.route', 'Classified real-world candidate route', {

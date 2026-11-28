@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
+    "dev:frontend": "vite --host 127.0.0.1 --port 5173",
     "start": "NODE_ENV=production tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test shared/roadValidation.test.ts server/utils/urlGuard.test.ts server/config/appConfig.test.ts server/utils/imageHash.test.ts server/services/geminiDecisionsService.test.ts server/services/vehicleRoutingEngine.test.ts server/services/emergencyCorridorService.test.ts server/services/osmRoutingProvider.test.ts server/services/placeSearchService.test.ts server/services/overpassAttributeService.test.ts",
+    "test": "tsx --test shared/roadValidation.test.ts server/utils/urlGuard.test.ts server/config/appConfig.test.ts server/utils/imageHash.test.ts server/services/geminiDecisionsService.test.ts server/services/vehicleRoutingEngine.test.ts server/services/emergencyCorridorService.test.ts server/services/osmRoutingProvider.test.ts server/services/placeSearchService.test.ts server/services/overpassAttributeService.test.ts server/services/evidenceContract.test.ts server/services/notificationDispatcher.test.ts",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },
@@ -30,8 +31,8 @@
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.1",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",

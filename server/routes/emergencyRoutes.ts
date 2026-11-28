@@ -17,6 +17,7 @@ import {
   emergencyCorridorService,
 } from '../services/emergencyCorridorService';
 import { translateDynamicTextWithGemini } from '../services/i18nService';
+import { universalNotificationDispatcher } from '../services/notificationDispatcher';
 import { logInfo } from '../utils/logger';
 
 export const emergencyRouter = Router();
@@ -69,6 +70,20 @@ emergencyRouter.post('/operator/authorize', (req: Request, res: Response) => {
   } catch (error) {
     handleCorridorError(res, error);
   }
+});
+
+/**
+ * GET /api/emergency/channels
+ * Lists the Universal Notification Architecture adapters (live SSE, browser voice,
+ * and clearly labelled simulated SMS & voice-call preview channels) plus recent receipts.
+ */
+emergencyRouter.get('/channels', (_req: Request, res: Response) => {
+  res.json({
+    channels: universalNotificationDispatcher.listChannels(),
+    recentReceipts: universalNotificationDispatcher.getRecentReceipts(12),
+    telecomDisclaimer:
+      'Simulated SMS and automated voice-call adapters are demonstration previews only. No real SMS, voice calls, or cell broadcasts are transmitted.',
+  });
 });
 
 /**

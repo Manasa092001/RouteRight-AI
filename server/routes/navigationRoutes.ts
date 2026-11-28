@@ -245,6 +245,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
       return;
     }
 
+    const tRouteStart = Date.now();
     // 1. Prefer Valhalla vehicle-specific costing profiles (motorcycle, auto, bus, truck)
     //    returning multiple genuine candidate routes; fallback to OSRM only if unavailable.
     const valhallaResult = await fetchValhallaVehicleRoutes({
@@ -267,6 +268,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
       activeNetworkLabel = OSM_NETWORK_LABEL;
       activeProfileUsed = 'osrm:driving (fallback)';
     }
+    const routingMs = Date.now() - tRouteStart;
 
     if (candidateRawRoutes.length === 0) {
       const payload: ApiErrorPayload = {
@@ -279,6 +281,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
       return;
     }
 
+    const tEvidenceStart = Date.now();
     // 2. Retrieve actual OpenStreetMap road attributes from BOTH Valhalla trace_attributes
     //    (exact edge_walk along each route polyline) AND Overpass (for extra maxheight/maxweight/hgv tags)
     const [valhallaEdgeWaysByRoute, overpassWaysByRoute] = await Promise.all([
@@ -295,6 +298,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
         ),
       ),
     ]);
+    const evidenceEnrichmentMs = Date.now() - tEvidenceStart;
 
     // Merge Valhalla edge attributes + Overpass restriction tags cleanly per route
     const osmWaysByRoute: OsmWayAttributeRecord[][] = candidateRawRoutes.map((_, idx) => {
@@ -332,6 +336,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
       );
     }
 
+    const tGeminiStart = Date.now();
     const explanation = await generateRouteExplanation({
       vehicle,
       origin: originNode,
@@ -340,6 +345,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
       includeGemini: includeGeminiExplanation,
       language,
     });
+    const geminiExplanationMs = Date.now() - tGeminiStart;
 
     const responsePayload: NavigationRouteResponse = {
       providerMode: activeProviderMode,
@@ -369,6 +375,13 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
         matchedRecordsCount: routingResult.matchedRecordsCount,
       },
       explanation,
+      timingMs: {
+        geocodingMs: 0,
+        routingMs,
+        evidenceEnrichmentMs,
+        geminiExplanationMs,
+        totalMs: routingMs + evidenceEnrichmentMs + geminiExplanationMs,
+      },
       computedAt: new Date().toISOString(),
     };
 

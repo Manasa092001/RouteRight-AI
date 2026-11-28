@@ -26,6 +26,7 @@ import { MANDATORY_AMBULANCE_NOTICE } from '../../shared/roadValidation';
 import { DEMO_ROAD_NODES, DEMO_ROAD_SEGMENTS } from './demoRoadNetwork';
 import { renderEmergencyNotificationForLanguage } from './i18nService';
 import { intelligenceStore } from './intelligenceStore';
+import { universalNotificationDispatcher } from './notificationDispatcher';
 import { computeVehicleAwareRoutes } from './vehicleRoutingEngine';
 
 export const REAL_EMERGENCY_DISABLED_NOTICE =
@@ -1007,6 +1008,13 @@ export class EmergencyCorridorService {
             lastDistanceBucket: distanceBucket,
             lastStage: stage,
           });
+
+          universalNotificationDispatcher.dispatchToChannels(alert, [
+            'in_app_sse',
+            'browser_voice',
+            'simulated_sms',
+            'simulated_voice_call',
+          ]);
 
           this.broadcastEvent({
             type: 'driver_alert',

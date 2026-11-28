@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod';
+import type { EvidenceConfidence } from './evidenceTypes';
 import type {
   AccessibilityStatus,
   HazardCategory,
@@ -197,8 +198,14 @@ export interface CandidateRouteEvaluation {
   rank: number | null; // null if excluded
   isRecommended?: boolean;
   accessibilityStatus?: TrafficLightColor;
+  evidenceConfidence?: EvidenceConfidence;
+  evidenceConfidenceNote?: string;
   classificationReason?: string;
   supportingEvidence?: string[];
+  distanceMeters?: number;
+  estimatedDurationSeconds?: number;
+  trafficDataAvailable?: boolean;
+  sourceProvenance?: string[];
   status: RouteRecommendationStatus;
   mapColor?: RouteMapColor;
   notRecommendedReason?: string;
@@ -310,6 +317,13 @@ export interface NavigationRouteResponse {
     matchedRecordsCount: number;
   };
   explanation: RouteGeminiExplanation;
+  timingMs?: {
+    geocodingMs: number;
+    routingMs: number;
+    evidenceEnrichmentMs: number;
+    geminiExplanationMs: number;
+    totalMs: number;
+  };
   computedAt: string;
 }
 

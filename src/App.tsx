@@ -1,8 +1,9 @@
 /**
- * Purpose: Root React application component for RouteRight AI 2.0 (Phases 1–4).
+ * Purpose: Root React application component for RouteRight AI 2.0 (Phases 1–4 + v2.4.0).
  * Use cases: Manages user-defined default language (first-launch selector + RTL support +
- * Settings), URL-parameterized multi-tab Emergency Corridor views, and cross-tab
- * Road Scan, Navigate, Report Road, and Road Intelligence workflows.
+ * Settings), global Smart Emergency Corridor 2.0 notifications inside normal Navigation,
+ * URL-parameterized multi-tab Emergency Corridor views, and cross-tab Road Scan, Navigate,
+ * Report Road, and Road Intelligence workflows.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -63,7 +64,6 @@ export default function App() {
   const initialUrl = useMemo(() => readInitialUrlState(), []);
   const [activeTab, setActiveTab] = useState<AppTab>(initialUrl.tab);
 
-  // User-defined default language (never hardcoded to English on first launch)
   const [userLanguage, setUserLanguage] = useState<string | null>(() => {
     try {
       return window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
@@ -81,7 +81,6 @@ export default function App() {
 
   const resolvedLanguage = useMemo(() => resolveLanguagePack(userLanguage), [userLanguage]);
 
-  // Apply Unicode direction (LTR/RTL) and document lang attribute cleanly
   useEffect(() => {
     document.documentElement.dir = resolvedLanguage.dir;
     document.documentElement.lang = resolvedLanguage.resolvedCode;
@@ -302,7 +301,7 @@ export default function App() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
           <span>RouteRight AI · The right road for the right vehicle.</span>
           <span className="font-mono text-[11px] text-slate-400">
-            Build v{typeof __APP_BUILD_VERSION__ !== 'undefined' ? __APP_BUILD_VERSION__ : '2.0.6'} · Commit{' '}
+            Build v{typeof __APP_BUILD_VERSION__ !== 'undefined' ? __APP_BUILD_VERSION__ : '2.4.0'} · Commit{' '}
             {typeof __APP_GIT_COMMIT__ !== 'undefined' ? __APP_GIT_COMMIT__ : 'local'}
           </span>
         </div>

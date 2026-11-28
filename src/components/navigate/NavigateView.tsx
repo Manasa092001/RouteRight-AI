@@ -1063,6 +1063,20 @@ export function NavigateView({
                   <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusPillStyle}`}>
                     {statusTitle}
                   </span>
+                  {selectedRoute.evidenceConfidence && (
+                    <span
+                      title={selectedRoute.evidenceConfidenceNote}
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-mono font-semibold ${
+                        selectedRoute.evidenceConfidence === 'VERIFIED'
+                          ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                          : selectedRoute.evidenceConfidence === 'LIKELY'
+                            ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
+                            : 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                      }`}
+                    >
+                      Confidence: {selectedRoute.evidenceConfidence}
+                    </span>
+                  )}
                   {selectedRoute.isRecommended && (
                     <span className="rounded-full border border-teal-400/50 bg-teal-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
                       ★ Recommended for {selectedMeta.shortLabel}
