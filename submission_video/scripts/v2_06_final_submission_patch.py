@@ -1,5 +1,5 @@
 """
-Final surgical edit to produce C:\\Users\\manas\\Desktop\\RouteRight_AI_Final_Submission.mp4:
+Final surgical edit to produce ~/Desktop/RouteRight_AI_Final_Submission.mp4:
 - Preserves existing completed clips scene1..scene5 and scene7 untouched!
 - Preserves existing narration & app audio for scenes 1..5 and scene7 untouched!
 - Replaces ONLY Scene 6:
@@ -7,8 +7,8 @@ Final surgical edit to produce C:\\Users\\manas\\Desktop\\RouteRight_AI_Final_Su
   * Uses the recorded full-UI language switch clip (v2_scene6_ui_lang_switch.webm: English -> Kannada -> Hindi)
   * Synthesizes ONLY the new Scene 6 Indian English narration (en-IN-PrabhatNeural)
   * Updates subtitles cleanly for Scene 6 & Scene 7
-- Exports directly to C:\\Users\\manas\\Desktop\\RouteRight_AI_Final_Submission.mp4
-  (and updates submission_video\\RouteRight_AI_Final_Demo_V2.mp4).
+- Exports directly to ~/Desktop/RouteRight_AI_Final_Submission.mp4
+  (and updates submission_video/RouteRight_AI_Final_Demo_V2.mp4).
 """
 import asyncio
 import json
@@ -26,7 +26,7 @@ GFX_V2 = WORK_V2 / "gfx"
 AUDIO_V2 = WORK_V2 / "audio"
 REC_DIR = OUT_DIR / "recordings"
 OLD_MUSIC = OUT_DIR / "work" / "audio" / "bg_music.wav"
-DESKTOP_OUT = Path(r"C:\Users\manas\Desktop\RouteRight_AI_Final_Submission.mp4")
+DESKTOP_OUT = Path.home() / "Desktop" / "RouteRight_AI_Final_Submission.mp4"
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 VOICE = "en-IN-PrabhatNeural"

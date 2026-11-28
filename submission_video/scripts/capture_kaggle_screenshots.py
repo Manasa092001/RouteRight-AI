@@ -2,7 +2,7 @@
 Capture 6 crisp Full HD (1920x1080) PNG screenshots from the live RouteRight AI
 application at http://127.0.0.1:3001 for the Kaggle Media Gallery.
 
-Output directory: C:\\Users\\manas\\Downloads\\RouteRight_AI_Kaggle_Images\\
+Output directory: ~/Downloads/RouteRight_AI_Kaggle_Images/
   01_Vehicle_Awareness.png
   02_Route_Comparison.png
   03_Gemini_Road_Intelligence.png
@@ -16,7 +16,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright, Page
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT_DIR = Path(r"C:\Users\manas\Downloads\RouteRight_AI_Kaggle_Images")
+OUT_DIR = Path.home() / "Downloads" / "RouteRight_AI_Kaggle_Images"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 PUB_NARROW = ROOT / "data" / "real_roads" / "public" / "05_extremely_narrow_passage.jpg"
 BASE_URL = "http://127.0.0.1:3001"

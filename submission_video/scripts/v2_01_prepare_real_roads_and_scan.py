@@ -9,6 +9,7 @@ and save full real responses to submission_video/Road_Scan_Results.json.
 """
 import base64
 import json
+import os
 import shutil
 import time
 import urllib.request
@@ -17,7 +18,7 @@ from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 UPLOAD_DIR = Path(
-    r"C:\Users\manas\.gemini\antigravity\brain\b000df0c-68b3-407c-87ab-ae345c05afe6\.user_uploaded"
+    os.getenv("ROUTERIGHT_RAW_ROADS_DIR", str(ROOT / "data" / "real_roads" / "originals"))
 )
 ORIG_DIR = ROOT / "data" / "real_roads" / "originals"
 PUB_DIR = ROOT / "data" / "real_roads" / "public"
