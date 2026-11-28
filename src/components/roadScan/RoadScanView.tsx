@@ -62,6 +62,8 @@ export function RoadScanView({
   const [analysisMode, setAnalysisMode] = useState<ScanAnalysisMode>('independent');
   const [roadLabel, setRoadLabel] = useState('');
   const [areaContext, setAreaContext] = useState('');
+  const [latitudeInput, setLatitudeInput] = useState('');
+  const [longitudeInput, setLongitudeInput] = useState('');
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [scanError, setScanError] = useState<ApiClientError | null>(null);
@@ -130,11 +132,26 @@ export function RoadScanView({
     onClearActiveObservations();
 
     try {
+      const parsedLat = Number.parseFloat(latitudeInput.trim());
+      const parsedLng = Number.parseFloat(longitudeInput.trim());
+      const suppliedCoordinates =
+        latitudeInput.trim().length > 0 &&
+        longitudeInput.trim().length > 0 &&
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLng) &&
+        parsedLat >= -90 &&
+        parsedLat <= 90 &&
+        parsedLng >= -180 &&
+        parsedLng <= 180
+          ? { latitude: parsedLat, longitude: parsedLng }
+          : undefined;
+
       const response = await analyzeRoadPhotos({
         images: queuedImages,
         analysisMode,
         roadLabel: roadLabel.trim() || undefined,
         areaContext: areaContext.trim() || undefined,
+        ...(suppliedCoordinates ? { coordinates: suppliedCoordinates } : {}),
       });
       const resultList =
         Array.isArray(response.observations) && response.observations.length > 0
@@ -169,6 +186,8 @@ export function RoadScanView({
     setQueuedImages([]);
     setRoadLabel('');
     setAreaContext('');
+    setLatitudeInput('');
+    setLongitudeInput('');
     setScanError(null);
     onClearActiveObservations();
   }
@@ -212,6 +231,8 @@ export function RoadScanView({
         analysisMode={analysisMode}
         roadLabel={roadLabel}
         areaContext={areaContext}
+        latitudeInput={latitudeInput}
+        longitudeInput={longitudeInput}
         isAnalyzing={isAnalyzing}
         onAnalysisModeChange={handleAnalysisModeChange}
         onAddImages={handleAddImages}
@@ -219,6 +240,8 @@ export function RoadScanView({
         onClearAll={handleResetQueue}
         onRoadLabelChange={setRoadLabel}
         onAreaContextChange={setAreaContext}
+        onLatitudeChange={setLatitudeInput}
+        onLongitudeChange={setLongitudeInput}
         onOpenCamera={() => setIsCameraOpen(true)}
         onAnalyze={handleAnalyze}
         onSelectSamplePreset={handleSelectSamplePreset}

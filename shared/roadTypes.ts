@@ -38,39 +38,39 @@ export interface VehicleMeta {
 export const VEHICLE_CATALOG: readonly VehicleMeta[] = [
   {
     id: 'bike',
-    label: 'Bike / Scooter',
-    shortLabel: 'Bike',
-    plainDescription: 'Two-wheelers and scooters needing narrow lane clearance.',
+    label: 'Motorcycle / Scooter',
+    shortLabel: 'Motorcycle',
+    plainDescription: 'Motorized two-wheelers (motorcycles and scooters) — not bicycles.',
   },
   {
     id: 'auto',
     label: 'Auto-rickshaw',
     shortLabel: 'Auto',
-    plainDescription: 'Three-wheelers with tight turning radius for compact streets.',
+    plainDescription: 'Motorized three-wheel passenger vehicle.',
   },
   {
     id: 'car',
-    label: 'Car / Compact Van',
+    label: 'Car / SUV',
     shortLabel: 'Car',
-    plainDescription: 'Standard passenger cars and taxis requiring steady width.',
+    plainDescription: 'Passenger car or SUV.',
   },
   {
     id: 'bus',
-    label: 'Bus / Coach',
+    label: 'Bus',
     shortLabel: 'Bus',
-    plainDescription: 'Passenger buses needing wide lanes, tall clearance, and gentle turns.',
+    plainDescription: 'Passenger bus.',
   },
   {
     id: 'truck',
-    label: 'Truck / Heavy Goods',
+    label: 'Truck',
     shortLabel: 'Truck',
-    plainDescription: 'Commercial cargo vehicles sensitive to tight turns and soft edges.',
+    plainDescription: 'Commercial goods vehicle.',
   },
   {
     id: 'ambulance',
     label: 'Ambulance',
     shortLabel: 'Ambulance',
-    plainDescription: 'Emergency response vans requiring unobstructed passage and verification.',
+    plainDescription: 'Emergency medical vehicle requiring unobstructed passage and live verification.',
     isEmergency: true,
   },
 ] as const;
@@ -104,11 +104,81 @@ export interface RoadHazardFinding {
   temporaryFactor: boolean;
 }
 
+export interface AccessibilityDimensionAssessment {
+  status: AccessibilityStatus;
+  summary: string;
+}
+
+export interface VehicleAccessibilityDimensions {
+  physicalAccessibility: AccessibilityDimensionAssessment;
+  legalAccessibility: AccessibilityDimensionAssessment;
+  operationalSafety: AccessibilityDimensionAssessment;
+}
+
 export interface VehicleAccessibilityAssessment {
   vehicle: VehicleType;
   status: AccessibilityStatus;
   reason: string;
   driverWarning: string;
+  dimensions?: VehicleAccessibilityDimensions;
+  supportingEvidence?: string[];
+  relevantHazards?: string[];
+  missingInformation?: string[];
+  verificationRequirements?: string[];
+}
+
+export interface DecisionSignal {
+  questionId: string;
+  type: 'noul' | 'choice';
+  outcome: string;
+  probability?: number;
+  confidence: number;
+  probabilities?: Record<string, number>;
+  lowConfidence: boolean;
+}
+
+export interface DecisionsScreeningResult {
+  status: 'completed' | 'unavailable' | 'error';
+  modelName: string;
+  latencyMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  isRoadImage?: boolean;
+  isRoadProbability?: number;
+  isRoadConfidence?: number;
+  hasVisibleObstacles?: boolean;
+  obstaclesConfidence?: number;
+  isNarrowPassage?: boolean;
+  narrowPassageConfidence?: number;
+  roadCondition?: 'good' | 'moderate' | 'poor' | 'unpaved' | 'not_applicable';
+  roadConditionConfidence?: number;
+  visualUncertainty?: 'low' | 'moderate' | 'high';
+  visualUncertaintyConfidence?: number;
+  signals: DecisionSignal[];
+  lowConfidenceSignals: string[];
+  conflictsWithReasoning: string[];
+  escalatedToReasoning: boolean;
+  escalationReasons: string[];
+  needsHumanVerification: boolean;
+  fallbackReason?: string;
+}
+
+export interface DecisionTraceStage {
+  stage: string;
+  model: string;
+  status: 'completed' | 'skipped' | 'fallback' | 'escalated';
+  durationMs: number;
+  summary: string;
+  confidence?: number;
+}
+
+export interface AiDecisionTrace {
+  modelsUsed: string[];
+  stages: DecisionTraceStage[];
+  evidenceSources: string[];
+  assessmentReasons: string[];
+  escalationNotes: string[];
+  decisionsSummary?: DecisionsScreeningResult;
 }
 
 export interface RoadScanResult {
@@ -124,6 +194,20 @@ export interface RoadScanResult {
   vehicleAssessments: VehicleAccessibilityAssessment[];
   ambulanceSafetyNotice: string;
   limitationsNote: string;
+  decisionTrace?: AiDecisionTrace;
+}
+
+export type VerificationStatus =
+  | 'ai_screened'
+  | 'needs_verification'
+  | 'human_verified'
+  | 'human_disputed'
+  | 'rejected_non_road';
+
+export interface GeoCoordinates {
+  latitude: number;
+  longitude: number;
+  source: 'user_supplied';
 }
 
 export interface StoredImageSummary {
@@ -150,6 +234,9 @@ export interface AiRoadObservationRecord {
   promptVersion?: string;
   imageHash: string;
   modelName: string;
+  modelsUsed?: string[];
+  verificationStatus?: VerificationStatus;
+  coordinates?: GeoCoordinates;
   cachedHit: boolean;
   isSampleReference?: boolean;
   images: StoredImageSummary[];
@@ -208,6 +295,10 @@ export interface AnalyzeRoadRequestPayload {
   analysisMode?: ScanAnalysisMode;
   roadLabel?: string;
   areaContext?: string;
+  coordinates?: {
+    latitude: number;
+    longitude: number;
+  };
 }
 
 export interface AnalyzeRoadApiResponse {

@@ -37,6 +37,8 @@ export class ApiClientError extends Error {
 
 export interface ScannerConfigResponse {
   modelName: string;
+  decisionModelName?: string;
+  decisionsEnabled?: boolean;
   promptVersion?: string;
   defaultAnalysisMode?: 'independent' | 'combined';
   maxImagesPerScan: number;

@@ -6,18 +6,27 @@
  */
 
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Search } from 'lucide-react';
+import { ArrowUpRight, MapPin, Search } from 'lucide-react';
 import {
   VEHICLE_CATALOG,
   type AiRoadObservationRecord,
   type FieldRoadReportRecord,
   type HumanFeedbackRecord,
   type VehicleType,
+  type VerificationStatus,
 } from '../../../shared/roadTypes';
-import { summarizeAiStatuses } from '../../../shared/roadValidation';
+import { deriveVerificationStatus, summarizeAiStatuses } from '../../../shared/roadValidation';
 import { SafeRoadImage } from '../common/SafeRoadImage';
 import { StatusIndicator } from '../common/StatusIndicator';
 import { VehicleIcon } from '../common/VehicleIcon';
+
+const VERIFICATION_LABELS: Record<VerificationStatus, { label: string; className: string }> = {
+  ai_screened: { label: 'AI Screened', className: 'text-slate-300 border-slate-600/60 bg-slate-800/70' },
+  needs_verification: { label: 'Needs Verification', className: 'text-amber-300 border-amber-500/45 bg-amber-500/10' },
+  human_verified: { label: 'Human Verified', className: 'text-emerald-300 border-emerald-500/45 bg-emerald-500/10' },
+  human_disputed: { label: 'Human Corrected', className: 'text-teal-300 border-teal-500/45 bg-teal-500/10' },
+  rejected_non_road: { label: 'Non-Road Rejected', className: 'text-rose-300 border-rose-500/45 bg-rose-500/10' },
+};
 
 type RecordFilter = 'all' | 'ai_scans' | 'human_feedback' | 'field_reports';
 
@@ -247,6 +256,12 @@ export function RoadIntelligenceView({
                     const feedbackCount = humanFeedback.filter(
                       (fb) => fb.observationId === obs.id,
                     ).length;
+                    const verification = deriveVerificationStatus(obs, humanFeedback);
+                    const verificationMeta = VERIFICATION_LABELS[verification];
+                    const modelsUsedText =
+                      obs.modelsUsed && obs.modelsUsed.length > 0
+                        ? obs.modelsUsed.join(' + ')
+                        : obs.modelName;
                     const thumb = obs.images.find((img) => img.previewUrl)?.previewUrl;
                     const focusedVehicle =
                       vehicleFilter !== 'all'
@@ -270,18 +285,17 @@ export function RoadIntelligenceView({
 
                         <div className="flex-1 p-5 flex flex-col justify-between space-y-3.5 min-w-0">
                           <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-400">
-                              <span className="font-medium text-teal-400">AI Observation</span>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                              <span className="font-mono text-teal-400">{obs.id}</span>
                               <span aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums">
                                 {formatShortDate(obs.createdAt)}
                               </span>
-                              {obs.isSampleReference && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="text-amber-300">Sample reference</span>
-                                </>
-                              )}
+                              <span
+                                className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${verificationMeta.className}`}
+                              >
+                                {verificationMeta.label}
+                              </span>
                             </div>
 
                             <h3 className="text-base font-semibold text-slate-100 truncate">
@@ -290,6 +304,23 @@ export function RoadIntelligenceView({
                             <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
                               {obs.aiResult.sceneSummary}
                             </p>
+                            {obs.aiResult.isRoadImage && (
+                              <p className="text-[11px] text-slate-400 truncate">
+                                <span className="text-slate-500">Characteristics:</span>{' '}
+                                {obs.aiResult.roadCharacter}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-slate-500">
+                              <span>Model: {modelsUsedText}</span>
+                              <span>Hash: {obs.imageHash.slice(0, 12)}</span>
+                              {obs.coordinates && (
+                                <span className="inline-flex items-center gap-1 text-teal-300">
+                                  <MapPin className="w-3 h-3" aria-hidden="true" />
+                                  {obs.coordinates.latitude.toFixed(4)},{' '}
+                                  {obs.coordinates.longitude.toFixed(4)}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-3">

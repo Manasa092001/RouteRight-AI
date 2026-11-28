@@ -9,7 +9,12 @@
 
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { APP_CONFIG, resolveGeminiModelName } from '../config/appConfig';
+import {
+  APP_CONFIG,
+  isDecisionsApiEnabled,
+  resolveDecisionModelName,
+  resolveGeminiModelName,
+} from '../config/appConfig';
 import { AnalyzeRoadRequestSchema } from '../../shared/roadValidation';
 import type {
   AiRoadObservationRecord,
@@ -88,6 +93,8 @@ function resolveIndependentRoadLabel(
 roadScanRouter.get('/config', (_req: Request, res: Response) => {
   res.json({
     modelName: resolveGeminiModelName(),
+    decisionModelName: resolveDecisionModelName(),
+    decisionsEnabled: isDecisionsApiEnabled(),
     promptVersion: APP_CONFIG.gemini.promptVersion,
     defaultAnalysisMode: 'independent',
     maxImagesPerScan: APP_CONFIG.upload.maxImagesPerScan,
@@ -147,9 +154,16 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
     return;
   }
 
-  const { images, analysisMode, roadLabel, areaContext } = parsedBody.data;
+  const { images, analysisMode, roadLabel, areaContext, coordinates } = parsedBody.data;
   const activeModelName = resolveGeminiModelName();
   const promptVersion = APP_CONFIG.gemini.promptVersion;
+  const suppliedCoordinates = coordinates
+    ? {
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+        source: 'user_supplied' as const,
+      }
+    : undefined;
 
   logInfo('POST /api/road-scan/analyze', 'Received road scan request', {
     analysisMode,
@@ -176,11 +190,13 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
       const cachedEntry = roadAnalysisCache.get(cacheKey);
       let aiResult;
       let modelName = activeModelName;
+      let modelsUsed: string[] = [activeModelName];
       let wasCached = false;
 
       if (cachedEntry) {
         aiResult = cachedEntry.result;
         modelName = cachedEntry.modelName;
+        modelsUsed = aiResult.decisionTrace?.modelsUsed ?? [modelName];
         wasCached = true;
       } else {
         const fresh = await analyzeRoadImagesWithGemini({
@@ -191,6 +207,7 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
         });
         aiResult = fresh.result;
         modelName = fresh.modelName;
+        modelsUsed = fresh.modelsUsed;
         roadAnalysisCache.set(cacheKey, aiResult, modelName, promptVersion);
       }
 
@@ -205,6 +222,13 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
             ? `Combined Road Scan (${images.length} ${images.length === 1 ? 'angle' : 'angles'})`
             : 'Rejected Non-Road Image Set';
 
+      const verificationStatus = !aiResult.isRoadImage
+        ? 'rejected_non_road'
+        : aiResult.decisionTrace?.decisionsSummary?.needsHumanVerification ||
+            aiResult.confidence === 'low'
+          ? 'needs_verification'
+          : 'ai_screened';
+
       const observation = intelligenceStore.addAiObservation({
         roadLabel: resolvedRoadLabel,
         areaContext: areaContext || 'Unverified photo location (no GPS inferred)',
@@ -213,6 +237,9 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
         promptVersion,
         imageHash: cacheKey,
         modelName,
+        modelsUsed,
+        verificationStatus,
+        ...(suppliedCoordinates ? { coordinates: suppliedCoordinates } : {}),
         cachedHit: wasCached,
         images: storedImages,
         aiResult,
@@ -249,11 +276,13 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
 
       let aiResult;
       let modelName = activeModelName;
+      let modelsUsed: string[] = [activeModelName];
       let wasCached = false;
 
       if (cachedEntry) {
         aiResult = cachedEntry.result;
         modelName = cachedEntry.modelName;
+        modelsUsed = aiResult.decisionTrace?.modelsUsed ?? [modelName];
         wasCached = true;
         cacheHits += 1;
       } else {
@@ -265,6 +294,7 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
         });
         aiResult = fresh.result;
         modelName = fresh.modelName;
+        modelsUsed = fresh.modelsUsed;
         roadAnalysisCache.set(cacheKey, aiResult, modelName, promptVersion);
         cacheMisses += 1;
       }
@@ -278,6 +308,13 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
         aiResult.isRoadImage,
       );
 
+      const verificationStatus = !aiResult.isRoadImage
+        ? 'rejected_non_road'
+        : aiResult.decisionTrace?.decisionsSummary?.needsHumanVerification ||
+            aiResult.confidence === 'low'
+          ? 'needs_verification'
+          : 'ai_screened';
+
       const observation = intelligenceStore.addAiObservation({
         roadLabel: resolvedLabel,
         areaContext: areaContext || 'Unverified photo location (no GPS inferred)',
@@ -286,6 +323,9 @@ roadScanRouter.post('/analyze', async (req: Request, res: Response) => {
         promptVersion,
         imageHash: cacheKey,
         modelName,
+        modelsUsed,
+        verificationStatus,
+        ...(suppliedCoordinates ? { coordinates: suppliedCoordinates } : {}),
         cachedHit: wasCached,
         images: [storedSummary],
         aiResult,

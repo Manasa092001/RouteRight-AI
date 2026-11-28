@@ -16,6 +16,14 @@ export interface AppConfig {
     baseRetryDelayMs: number;
     requestTimeoutMs: number;
   };
+  decisions: {
+    enabled: boolean;
+    modelName: string;
+    apiVersion: 'v1beta';
+    nonRoadRejectThreshold: number;
+    lowConfidenceThreshold: number;
+    requestTimeoutMs: number;
+  };
   upload: {
     maxImagesPerScan: number;
     maxSingleImageBytes: number;
@@ -58,7 +66,8 @@ const MODEL_ALIAS_MAP: Record<string, string> = {
 };
 
 const VALID_MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,64}$/;
-export const ROAD_SCAN_PROMPT_VERSION = 'road-scan-v2.0';
+export const ROAD_SCAN_PROMPT_VERSION = 'road-scan-v3.0-phase2';
+export const DEFAULT_DECISION_MODEL = 'gemini-decision-1';
 
 /**
  * Normalizes a configured Gemini model string (including human-readable display names
@@ -97,6 +106,29 @@ export function resolveGeminiModelName(): string {
 }
 
 /**
+ * Resolves the configured Gemini Decisions API model ID (defaults to `gemini-decision-1`).
+ */
+export function resolveDecisionModelName(): string {
+  const raw = process.env.GEMINI_DECISION_MODEL?.trim();
+  if (!raw) {
+    return DEFAULT_DECISION_MODEL;
+  }
+  const slug = raw.replace(/^models\//i, '').trim().toLowerCase();
+  return VALID_MODEL_ID_PATTERN.test(slug) ? slug : DEFAULT_DECISION_MODEL;
+}
+
+/**
+ * Checks whether the Gemini Decisions API pre-screening stage is enabled.
+ */
+export function isDecisionsApiEnabled(): boolean {
+  const flag = process.env.GEMINI_DECISIONS_ENABLED?.trim().toLowerCase();
+  if (flag === 'false' || flag === '0' || flag === 'off') {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Builds the immutable application configuration object for the Express server.
  */
 export function loadAppConfig(): AppConfig {
@@ -113,6 +145,14 @@ export function loadAppConfig(): AppConfig {
       maxRetries: 2,
       baseRetryDelayMs: 900,
       requestTimeoutMs: 45_000,
+    },
+    decisions: {
+      enabled: isDecisionsApiEnabled(),
+      modelName: resolveDecisionModelName(),
+      apiVersion: 'v1beta',
+      nonRoadRejectThreshold: 0.85,
+      lowConfidenceThreshold: 0.70,
+      requestTimeoutMs: 20_000,
     },
     upload: {
       maxImagesPerScan: 5,

@@ -24,6 +24,8 @@ interface ImageIntakePanelProps {
   analysisMode: ScanAnalysisMode;
   roadLabel: string;
   areaContext: string;
+  latitudeInput: string;
+  longitudeInput: string;
   isAnalyzing: boolean;
   onAnalysisModeChange: (mode: ScanAnalysisMode) => void;
   onAddImages: (images: AnalyzeRoadRequestImage[]) => void;
@@ -31,6 +33,8 @@ interface ImageIntakePanelProps {
   onClearAll: () => void;
   onRoadLabelChange: (value: string) => void;
   onAreaContextChange: (value: string) => void;
+  onLatitudeChange: (value: string) => void;
+  onLongitudeChange: (value: string) => void;
   onOpenCamera: () => void;
   onAnalyze: () => void;
   onSelectSamplePreset: (sample: SampleRoadImage, prepared: AnalyzeRoadRequestImage) => void;
@@ -46,6 +50,8 @@ export function ImageIntakePanel({
   analysisMode,
   roadLabel,
   areaContext,
+  latitudeInput,
+  longitudeInput,
   isAnalyzing,
   onAnalysisModeChange,
   onAddImages,
@@ -53,6 +59,8 @@ export function ImageIntakePanel({
   onClearAll,
   onRoadLabelChange,
   onAreaContextChange,
+  onLatitudeChange,
+  onLongitudeChange,
   onOpenCamera,
   onAnalyze,
   onSelectSamplePreset,
@@ -501,6 +509,36 @@ export function ImageIntakePanel({
             placeholder="e.g., Old Market, morning traffic"
             maxLength={180}
             className="w-full rounded-lg border border-slate-700/80 bg-[#081423] px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="scan-latitude" className="block text-xs font-medium text-slate-300">
+            Latitude (optional, only if known)
+          </label>
+          <input
+            id="scan-latitude"
+            type="text"
+            inputMode="decimal"
+            value={latitudeInput}
+            onChange={(e) => onLatitudeChange(e.target.value)}
+            placeholder="e.g., 12.9716 (never inferred)"
+            maxLength={24}
+            className="w-full rounded-lg border border-slate-700/80 bg-[#081423] px-3.5 py-2.5 text-sm font-mono text-slate-100 placeholder:text-slate-500"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="scan-longitude" className="block text-xs font-medium text-slate-300">
+            Longitude (optional, only if known)
+          </label>
+          <input
+            id="scan-longitude"
+            type="text"
+            inputMode="decimal"
+            value={longitudeInput}
+            onChange={(e) => onLongitudeChange(e.target.value)}
+            placeholder="e.g., 77.5946 (never inferred)"
+            maxLength={24}
+            className="w-full rounded-lg border border-slate-700/80 bg-[#081423] px-3.5 py-2.5 text-sm font-mono text-slate-100 placeholder:text-slate-500"
           />
         </div>
       </div>

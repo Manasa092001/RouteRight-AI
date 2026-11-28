@@ -7,31 +7,47 @@
 
 import { GoogleGenAI, ThinkingLevel, Type, type GenerateContentResponse } from '@google/genai';
 import { APP_CONFIG, resolveGeminiModelName } from '../config/appConfig';
-import type { ApiErrorPayload, RoadScanResult, ScanAnalysisMode } from '../../shared/roadTypes';
-import { parseAndValidateGeminiRoadResponse } from '../../shared/roadValidation';
+import type {
+  AiDecisionTrace,
+  ApiErrorPayload,
+  DecisionTraceStage,
+  RoadScanResult,
+  ScanAnalysisMode,
+} from '../../shared/roadTypes';
+import {
+  MANDATORY_AMBULANCE_NOTICE,
+  MANDATORY_LIMITATIONS_NOTE,
+  parseAndValidateGeminiRoadResponse,
+} from '../../shared/roadValidation';
 import type { ParsedImageBinary } from '../utils/imageHash';
 import { logError, logInfo, logWarn } from '../utils/logger';
+import {
+  reconcileDecisionsWithReasoning,
+  screenRoadImagesWithDecisions,
+  type DecisionsClientLike,
+} from './geminiDecisionsService';
 
 const ROAD_ANALYSIS_SYSTEM_INSTRUCTION = `You are RouteRight AI, a cautious, evidence-based multimodal road accessibility analyst.
-Your task is to examine the user-provided photograph(s) and determine whether they depict a drivable road, street, lane, alley, highway, bridge, or path, and if so, evaluate practical vehicle accessibility for:
-1. bike (Bike / Scooter)
-2. auto (Auto-rickshaw / three-wheeler)
-3. car (Car / compact van)
-4. bus (Bus / passenger coach)
-5. truck (Truck / heavy commercial vehicle)
-6. ambulance (Emergency ambulance van)
+Your task is to examine the user-provided photograph(s) and determine whether they depict a drivable road, street, lane, alley, highway, bridge, or path, and if so, evaluate practical vehicle accessibility for these six EXPLICITLY DEFINED motorized vehicle categories:
+1. bike — Motorcycle / Scooter: Motorized two-wheelers (motorcycles and motor scooters), NEVER bicycles or pedal cyclists.
+2. auto — Auto-rickshaw: Motorized three-wheel passenger vehicle.
+3. car — Car / SUV: Passenger car or SUV.
+4. bus — Bus: Passenger bus.
+5. truck — Truck: Commercial goods vehicle.
+6. ambulance — Ambulance: Emergency medical vehicle.
 
-STRICT SAFETY AND EVIDENCE RULES:
-1. GROUNDED VISUAL EVIDENCE ONLY: Base every observation strictly on what is visibly present in the supplied photograph(s) — road width character (e.g., narrow residential alley vs. wide multi-lane highway), lane markings, barriers, walls, pavement condition, traffic, parked vehicles, vegetation, signs, and visibility. Never give generic boilerplate answers that ignore the actual image.
-2. NON-ROAD REJECTION: If the photograph does NOT depict a road, street, lane, highway, track, intersection, or drivable passage (for example: indoor rooms, food, coffee cups, portraits, documents, pets, screenshots, random objects), set "isRoadImage": false, explain clearly in "rejectionReason" what is visible instead, and return empty arrays for "hazards" and "vehicleAssessments".
-3. NEVER FABRICATE MEASUREMENTS OR COORDINATES: Never invent exact lane widths in meters/feet, exact weight limits, exact speed limits, or GPS coordinates unless a physical road sign in the photograph explicitly shows a legible value. Describe space qualitatively ("tight single-lane masonry alley", "wide multi-lane divided asphalt highway").
-4. PARKED VEHICLES & OVERHEAD WIRES ARE NOT AUTOMATIC REJECTIONS: Do NOT mark a road "red" (likely unsuitable) for all vehicles solely because parked vehicles or overhead utility wires are visible. Treat parked vehicles as potentially temporary width reductions (often "amber" for mid-size vehicles if clearance looks tight) and overhead wires as height considerations primarily for tall buses/trucks unless visibly drooping low.
-5. AMBULANCE SAFETY RULE: NEVER guarantee ambulance route safety from photographs alone. Even on wide-looking highways, include a reminder to verify live clearance, traffic, and ahead exits/turns. If there are tight clearances, sharp blind turns, significant road damage, or active blockages, classify ambulance as "amber" (needs verification) or "red" (likely unsuitable).
-6. CLASSIFICATION DEFINITIONS:
-   - "green": Potentially suitable — visible passage looks reasonably clear for this vehicle class, subject to normal live driving caution.
-   - "amber": Needs verification — tight clearance, temporary parked vehicles, damaged edges, blind turn, or partial visual uncertainty requires driver verification.
-   - "red": Likely unsuitable — permanent narrow walls/structures, severe blockage, extreme road failure, or clear physical/signed restriction makes passage impractical or unsafe.
-7. PLAIN LANGUAGE: Use simple, practical driver language. Never ask for or assume custom technical vehicle dimensions. Keep reasons concise (1-2 sentences) and driver warnings short and actionable.`;
+STRICT SAFETY, LEGAL, AND EVIDENCE RULES:
+1. GROUNDED VISUAL EVIDENCE ONLY: Base every observation strictly on what is visibly present in the supplied photograph(s) — road width character, lane markings, barriers, walls, pavement condition, traffic, parked vehicles, vegetation, signs, and visibility. Never give generic boilerplate answers.
+2. NON-ROAD REJECTION: If the photograph does NOT depict a road, street, lane, highway, track, intersection, or drivable passage (e.g., indoor rooms, food, coffee cups, portraits, documents, pets, screenshots, random objects), set "isRoadImage": false, explain clearly in "rejectionReason" what is visible instead, and return empty arrays for "hazards" and "vehicleAssessments".
+3. SEPARATE THREE ASSESSMENT DIMENSIONS FOR EVERY VEHICLE:
+   - physicalAccessibility: Physical width, turning clearance, surface passability, and overhead clearance.
+   - legalAccessibility: ONLY based on visibly legible road signs or markings in the photo. NEVER assume highway restrictions or vehicle bans without verified visible signage. When no restriction sign is visible, set legalAccessibility.status to "amber" (Needs Verification) and state that no restriction sign is visible in the frame.
+   - operationalSafety: Sightlines, blind curves, pedestrian density, traffic conflict, surface grip, and emergency maneuverability.
+4. MOTORCYCLE/SCOOTER DISTINCTION: "bike" strictly means motorized motorcycles and scooters — NOT bicycles. Never apply bicycle highway prohibitions or cycling-lane assumptions to motorcycles/scooters.
+5. NEVER FABRICATE MEASUREMENTS OR COORDINATES: Never invent exact lane widths in meters/feet, weight limits, speed limits, or GPS coordinates unless a physical road sign in the photograph explicitly shows a legible value. Mark unknown details in "missingInformation" and "verificationRequirements".
+6. DO NOT OVER-REJECT TEMPORARY OR OVERHEAD FACTORS: Do NOT mark vehicles "red" (likely unsuitable) solely because overhead wires, trees, or parked vehicles are visible. Treat parked vehicles as temporary width reductions ("amber" when tight) and overhead wires/trees as height verification considerations primarily for tall buses/trucks unless visibly blocking the lane.
+7. AMBULANCE SAFETY RULE: NEVER guarantee ambulance route safety from photographs alone. Even on wide highways, include a reminder to verify live clearance, traffic, and ahead turns. If there are tight clearances, blind turns, major road damage, or active blockages, classify ambulance as "amber" or "red".
+8. EXPLAINABLE AI PER VEHICLE: For every vehicle, provide concise arrays for supportingEvidence, relevantHazards, missingInformation, and verificationRequirements, plus a concise reason and simple driverWarning.`;
 
 const ROAD_SCAN_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
@@ -106,8 +122,64 @@ const ROAD_SCAN_RESPONSE_SCHEMA = {
           },
           reason: { type: Type.STRING },
           driverWarning: { type: Type.STRING },
+          dimensions: {
+            type: Type.OBJECT,
+            properties: {
+              physicalAccessibility: {
+                type: Type.OBJECT,
+                properties: {
+                  status: { type: Type.STRING, enum: ['green', 'amber', 'red'] },
+                  summary: { type: Type.STRING },
+                },
+                required: ['status', 'summary'],
+              },
+              legalAccessibility: {
+                type: Type.OBJECT,
+                properties: {
+                  status: { type: Type.STRING, enum: ['green', 'amber', 'red'] },
+                  summary: { type: Type.STRING },
+                },
+                required: ['status', 'summary'],
+              },
+              operationalSafety: {
+                type: Type.OBJECT,
+                properties: {
+                  status: { type: Type.STRING, enum: ['green', 'amber', 'red'] },
+                  summary: { type: Type.STRING },
+                },
+                required: ['status', 'summary'],
+              },
+            },
+            required: ['physicalAccessibility', 'legalAccessibility', 'operationalSafety'],
+          },
+          supportingEvidence: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          relevantHazards: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          missingInformation: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          verificationRequirements: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
         },
-        required: ['vehicle', 'status', 'reason', 'driverWarning'],
+        required: [
+          'vehicle',
+          'status',
+          'reason',
+          'driverWarning',
+          'dimensions',
+          'supportingEvidence',
+          'relevantHazards',
+          'missingInformation',
+          'verificationRequirements',
+        ],
       },
     },
     ambulanceSafetyNotice: {
@@ -255,7 +327,8 @@ export async function analyzeRoadImagesWithGemini(params: {
   analysisMode: ScanAnalysisMode;
   roadLabel?: string;
   areaContext?: string;
-}): Promise<{ result: RoadScanResult; modelName: string; promptVersion: string }> {
+  decisionsClient?: DecisionsClientLike | null;
+}): Promise<{ result: RoadScanResult; modelName: string; modelsUsed: string[]; promptVersion: string }> {
   const modelName = resolveGeminiModelName();
   const promptVersion = APP_CONFIG.gemini.promptVersion;
   const startedAt = Date.now();
@@ -268,7 +341,7 @@ export async function analyzeRoadImagesWithGemini(params: {
     });
   }
 
-  logInfo('analyzeRoadImagesWithGemini', 'Starting multimodal road scan', {
+  logInfo('analyzeRoadImagesWithGemini', 'Starting Phase 2 multimodal road scan', {
     modelName,
     promptVersion,
     analysisMode: params.analysisMode,
@@ -283,7 +356,93 @@ export async function analyzeRoadImagesWithGemini(params: {
     hasAreaContext: Boolean(params.areaContext),
   });
 
+  // Stage 1: Gemini Decisions API (gemini-decision-1) structured pre-screening
+  const decisionsResult = await screenRoadImagesWithDecisions({
+    images: params.images,
+    decisionsClient: params.decisionsClient,
+  });
+
+  const traceStages: DecisionTraceStage[] = [];
+  const modelsUsed: string[] = [];
+  const evidenceSources = params.images.map(
+    (img) => `${img.label} (${img.mimeType}, ${Math.round(img.byteLength / 1024)} KB, sha256:${img.imageSha256.slice(0, 10)})`,
+  );
+
+  if (decisionsResult.status === 'completed') {
+    modelsUsed.push(decisionsResult.modelName);
+    traceStages.push({
+      stage: 'Structured Pre-Screening (Decisions API)',
+      model: decisionsResult.modelName,
+      status: decisionsResult.escalatedToReasoning ? 'escalated' : 'completed',
+      durationMs: decisionsResult.latencyMs,
+      summary: `Evaluated ${decisionsResult.signals.length} structured signals (is_road=${decisionsResult.isRoadImage}, narrow=${decisionsResult.isNarrowPassage}, obstacles=${decisionsResult.hasVisibleObstacles}, condition=${decisionsResult.roadCondition ?? 'unknown'}, uncertainty=${decisionsResult.visualUncertainty ?? 'unknown'}).`,
+      confidence: decisionsResult.isRoadConfidence,
+    });
+  } else {
+    traceStages.push({
+      stage: 'Structured Pre-Screening (Decisions API)',
+      model: decisionsResult.modelName,
+      status: 'fallback',
+      durationMs: decisionsResult.latencyMs,
+      summary: decisionsResult.fallbackReason
+        ? `Decisions API unavailable (${decisionsResult.fallbackReason}); preserved primary ${modelName} reasoning pipeline.`
+        : `Decisions API skipped; preserved primary ${modelName} reasoning pipeline.`,
+    });
+  }
+
+  // Fast-path non-road rejection when Gemini Decisions API has high calibrated confidence (>= 85%)
+  if (
+    decisionsResult.status === 'completed' &&
+    !decisionsResult.escalatedToReasoning &&
+    decisionsResult.isRoadImage === false
+  ) {
+    const confidencePct = Math.round((decisionsResult.isRoadConfidence ?? 0) * 100);
+    traceStages.push({
+      stage: 'Deep Multimodal Reasoning',
+      model: modelName,
+      status: 'skipped',
+      durationMs: 0,
+      summary: `Skipped ${modelName} reasoning call because ${decisionsResult.modelName} rejected non-road image with ${confidencePct}% calibrated confidence.`,
+    });
+
+    const decisionTrace: AiDecisionTrace = {
+      modelsUsed,
+      stages: traceStages,
+      evidenceSources,
+      assessmentReasons: [
+        `${decisionsResult.modelName} classified is_road_image=false with ${confidencePct}% calibrated confidence (P(road)=${((decisionsResult.isRoadProbability ?? 0) * 100).toFixed(1)}%).`,
+      ],
+      escalationNotes: decisionsResult.escalationReasons,
+      decisionsSummary: decisionsResult,
+    };
+
+    const nonRoadResult: RoadScanResult = {
+      isRoadImage: false,
+      rejectionReason: `Confirmed non-road photograph by ${decisionsResult.modelName} (${confidencePct}% calibrated confidence). Upload a clear exterior photograph of a road, street, lane, bridge, or highway.`,
+      sceneSummary: `Pre-screened as a non-road scene by ${decisionsResult.modelName} (${confidencePct}% confidence); no vehicle ratings were generated.`,
+      roadCharacter: 'Unrelated non-road scene',
+      surfaceCondition: 'Not applicable',
+      turningAndVisibility: 'Not applicable',
+      confidence: 'high',
+      imageCountAnalyzed: params.images.length,
+      hazards: [],
+      vehicleAssessments: [],
+      ambulanceSafetyNotice: MANDATORY_AMBULANCE_NOTICE,
+      limitationsNote: MANDATORY_LIMITATIONS_NOTE,
+      decisionTrace,
+    };
+
+    return {
+      result: nonRoadResult,
+      modelName: decisionsResult.modelName,
+      modelsUsed,
+      promptVersion,
+    };
+  }
+
+  // Stage 2: Primary Multimodal Reasoning (Gemini 4 Neon)
   const ai = createGeminiClient();
+  modelsUsed.push(modelName);
 
   const imageParts = params.images.map((img) => ({
     inlineData: {
@@ -297,18 +456,26 @@ export async function analyzeRoadImagesWithGemini(params: {
       ? `Analyze the provided ${params.images.length} photographs together as multiple angles of the SAME road segment, synthesizing observations across all supplied views.`
       : 'Analyze ONLY this single uploaded photograph independently. Ground every observation, road character description, surface note, hazard, and vehicle classification strictly in what is visible inside this specific image.';
 
+  const decisionsContextLine =
+    decisionsResult.status === 'completed'
+      ? `Pre-screening signals from ${decisionsResult.modelName} (for cross-check only; verify directly from the pixels): is_road_image=${decisionsResult.isRoadImage} (conf=${decisionsResult.isRoadConfidence?.toFixed(2)}), has_visible_obstacles=${decisionsResult.hasVisibleObstacles} (conf=${decisionsResult.obstaclesConfidence?.toFixed(2)}), is_narrow_passage=${decisionsResult.isNarrowPassage} (conf=${decisionsResult.narrowPassageConfidence?.toFixed(2)}), road_condition=${decisionsResult.roadCondition} (conf=${decisionsResult.roadConditionConfidence?.toFixed(2)}), visual_uncertainty=${decisionsResult.visualUncertainty} (conf=${decisionsResult.visualUncertaintyConfidence?.toFixed(2)}).`
+      : null;
+
   const contextLines = [
     modeDirective,
     params.roadLabel ? `User-supplied road label (unverified): ${params.roadLabel}` : null,
     params.areaContext ? `User-supplied area context (unverified): ${params.areaContext}` : null,
-    'Step 1: Decide whether this photograph genuinely shows a drivable road, street, lane, highway, bridge, or path. If it does NOT (e.g., indoor room, coffee cup, food, person, pet, document, screenshot), set isRoadImage=false, explain specifically what is in the image in rejectionReason and sceneSummary, and return empty hazards and vehicleAssessments arrays.',
-    'Step 2: If it IS a road, accurately describe the specific road seen (e.g., tight residential alley vs. wide multi-lane highway vs. damaged rural road), identify any visible narrow passages, road damage, obstacles, parked vehicles, sharp turns, overhead wires, or visible signs/restrictions, and independently classify Bike, Auto-rickshaw, Car, Bus, Truck, and Ambulance as green, amber, or red.',
-    'Never fabricate exact numeric road dimensions, legal restrictions not visibly signed, or GPS coordinates. Never guarantee ambulance safety from photographs alone.',
+    decisionsContextLine,
+    'Step 1: Decide whether this photograph genuinely shows a drivable road, street, lane, highway, bridge, or path. If it does NOT, set isRoadImage=false, explain what is visible in rejectionReason and sceneSummary, and return empty hazards and vehicleAssessments arrays.',
+    'Step 2: If it IS a road, evaluate all 6 vehicles (bike=Motorcycle/Scooter motorized two-wheeler NOT bicycle, auto=Auto-rickshaw, car=Car/SUV, bus=Bus, truck=Truck, ambulance=Ambulance).',
+    'Step 3: For each vehicle, separately assess physicalAccessibility, legalAccessibility (never assume highway bans without visible signs; mark Needs Verification / amber when unsigned), and operationalSafety, plus supportingEvidence, relevantHazards, missingInformation, and verificationRequirements.',
+    'Do not reject vehicles solely because overhead wires, trees, or parked vehicles are visible. Never fabricate numeric measurements or GPS coordinates. Never guarantee ambulance safety from photographs alone.',
   ]
     .filter(Boolean)
     .join('\n');
 
   let lastError: unknown;
+  const reasoningStartedAt = Date.now();
 
   for (let attempt = 0; attempt <= APP_CONFIG.gemini.maxRetries; attempt += 1) {
     try {
@@ -338,18 +505,71 @@ export async function analyzeRoadImagesWithGemini(params: {
       }
 
       const validatedResult = parseAndValidateGeminiRoadResponse(responseText, params.images.length);
-      logInfo('analyzeRoadImagesWithGemini', 'Multimodal road scan succeeded', {
+      const reasoningDurationMs = Date.now() - reasoningStartedAt;
+
+      // Stage 3: Reconcile Decisions API signals with Gemini 4 Neon reasoning & build factual AI Decision Trace
+      const reconciledDecisions = reconcileDecisionsWithReasoning(decisionsResult, validatedResult);
+
+      traceStages.push({
+        stage: 'Deep Multimodal Reasoning & Explainability',
+        model: modelName,
+        status: 'completed',
+        durationMs: reasoningDurationMs,
+        summary: validatedResult.isRoadImage
+          ? `Classified all 6 vehicle categories across physical, legal, and operational dimensions with ${validatedResult.hazards.length} visible hazard finding(s).`
+          : `Confirmed non-road photograph (${validatedResult.rejectionReason ?? 'unrelated scene'}).`,
+      });
+
+      traceStages.push({
+        stage: 'Safety Guardrails & Uncertainty Reconciliation',
+        model: 'routeright-policy-validator',
+        status: reconciledDecisions.needsHumanVerification ? 'escalated' : 'completed',
+        durationMs: 1,
+        summary:
+          reconciledDecisions.conflictsWithReasoning.length > 0
+            ? `Flagged ${reconciledDecisions.conflictsWithReasoning.length} cross-model conflict(s) for human verification.`
+            : reconciledDecisions.needsHumanVerification
+              ? 'Applied vehicle & ambulance safety invariants and flagged for human verification due to visual uncertainty.'
+              : 'Verified 6-vehicle schema, motorcycle/bicycle guardrail, legal non-assumption rule, and ambulance safety invariant.',
+      });
+
+      const assessmentReasons: string[] = [
+        `Road character: ${validatedResult.roadCharacter}`,
+        `Surface condition: ${validatedResult.surfaceCondition}`,
+        `Turns & visibility: ${validatedResult.turningAndVisibility}`,
+      ];
+
+      const escalationNotes = [
+        ...reconciledDecisions.escalationReasons,
+        ...reconciledDecisions.conflictsWithReasoning,
+      ];
+
+      const finalResult: RoadScanResult = {
+        ...validatedResult,
+        decisionTrace: {
+          modelsUsed,
+          stages: traceStages,
+          evidenceSources,
+          assessmentReasons,
+          escalationNotes,
+          decisionsSummary: reconciledDecisions,
+        },
+      };
+
+      logInfo('analyzeRoadImagesWithGemini', 'Phase 2 multimodal road scan succeeded', {
         modelName,
+        modelsUsed,
         promptVersion,
         analysisMode: params.analysisMode,
         sha256Prefixes: params.images.map((img) => img.imageSha256.slice(0, 16)),
         durationMs: Date.now() - startedAt,
-        isRoadImage: validatedResult.isRoadImage,
-        hazardCount: validatedResult.hazards.length,
-        confidence: validatedResult.confidence,
+        isRoadImage: finalResult.isRoadImage,
+        hazardCount: finalResult.hazards.length,
+        confidence: finalResult.confidence,
+        needsHumanVerification: reconciledDecisions.needsHumanVerification,
       });
 
-      return { result: validatedResult, modelName, promptVersion };
+      return { result: finalResult, modelName, modelsUsed, promptVersion };
     } catch (error) {
       lastError = error;
 

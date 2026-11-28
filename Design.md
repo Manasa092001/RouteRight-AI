@@ -1,7 +1,7 @@
 # RouteRight AI — System Design & Architecture
 
 **Tagline:** *The right road for the right vehicle.*  
-**Scope:** Phase 1 — Multimodal Road Accessibility Scanning, Human Field Feedback, Road Intelligence Persistence, and Phase 2 Navigation Readiness.
+**Scope:** Phase 1 & Phase 2 — Dual-Stage Gemini Decisions API (`gemini-decision-1`) + Gemini 4 Neon (`gemini-4-neon`) Multimodal Road Intelligence, 3-Dimension Vehicle Accessibility, Explainable AI Decision Trace, Intelligent Road Memory, and Phase 3 Navigation Readiness.
 
 ---
 
@@ -103,3 +103,17 @@ Express Server (server.ts — Port 3000 / Cloud Run PORT)
 2. **Verified Binary Bytes & Collision-Free Cache Keys:** Added `detectMimeTypeFromBuffer()`, exact binary SHA-256 hashing (`imageSha256`), and `computeSingleImageCacheKey(binary, modelName, promptVersion)` using `ROAD_SCAN_PROMPT_VERSION` from `server/config/appConfig.ts`. Preserved original file bytes & MIME type on client upload up to 4 MB while generating compact thumbnails separately.
 3. **Removed Hardcoded Seed Responses & Stale UI State:** Removed hardcoded seed AI analyses from `intelligenceStore.ts`, initialized `activeObservations` to `[]` in `App.tsx`, and cleared active results immediately on any queue change, mode change, or new scan trigger.
 4. **Per-Photo Cards & Comparison Table:** Updated `ScanResultsPanel.tsx` to display each photograph's thumbnail and filename (including rejected non-road cards with zero vehicle classifications) and added `ScanComparisonTable.tsx` for multi-photo uploads.
+
+---
+
+## 6. Phase 2 Architecture — Advanced Gemini Intelligence
+
+### 6.1 Dual-Stage Pipeline (`gemini-decision-1` → `gemini-4-neon`)
+1. **Stage 1 — Gemini Decisions API (`server/services/geminiDecisionsService.ts`):** Uses `@google/genai` `ai.decisions.create` (`v1beta`, `gemini-decision-1`, 0 output tokens) to evaluate `is_road_image`, `has_visible_obstacles`, `is_narrow_passage`, `road_condition`, and `visual_uncertainty` using calibrated API-returned confidence scores.
+   - High-confidence non-road photos (`is_road_image = false`, confidence ≥ 85%) are rejected cleanly without invoking Gemini 4 Neon.
+   - Road photos, low-confidence signals (`< 70%`), and high visual uncertainty escalate to **Gemini 4 Neon** (`gemini-4-neon`).
+   - If Decisions API is unavailable or disabled, the pipeline preserves Gemini 4 Neon and logs the fallback transparently.
+2. **Stage 2 — Gemini 4 Neon Multimodal Reasoning (`server/services/geminiRoadAnalyzer.ts`):** Evaluates all six explicitly defined motorized vehicles (**Motorcycle / Scooter ≠ bicycle**, **Auto-rickshaw**, **Car / SUV**, **Bus**, **Truck**, **Ambulance**) across three separated dimensions: **Physical Accessibility**, **Legal Accessibility** (never assuming unsigned highway bans), and **Operational Safety**.
+3. **Stage 3 — Policy Guardrails & Reconciliation (`shared/roadValidation.ts`):** Enforces motorcycle/bicycle disambiguation, prevents blanket rejections solely for visible overhead wires/trees/parked vehicles, enforces the ambulance safety invariant, cross-checks Decisions vs. Neon signals for conflicts, and attaches a factual **AI Decision Trace** (`decisionTrace`).
+4. **Cache Invalidation:** `ROAD_SCAN_PROMPT_VERSION` bumped to `road-scan-v3.0-phase2` so outdated Phase 1 cache entries are invalidated automatically.
+5. **Intelligent Road Memory:** Stores unique observation ID, SHA-256 image hash, timestamp, models used, road characteristics, vehicle compatibility results, verification status, and optional user-supplied coordinates (never fabricated), keeping AI predictions and human feedback strictly separate. Google Maps integration is deferred to Phase 3.
