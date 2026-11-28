@@ -48,6 +48,7 @@ import { VehicleIcon } from '../common/VehicleIcon';
 import { NavigationMap } from './NavigationMap';
 
 interface NavigateViewProps {
+  preferredLanguage?: string | null;
   aiObservations: readonly AiRoadObservationRecord[];
   humanFeedback: readonly HumanFeedbackRecord[];
   fieldReports: readonly FieldRoadReportRecord[];
@@ -68,6 +69,7 @@ interface NavigateViewProps {
  * Renders the complete Phase 3 Intelligent Vehicle-Aware Navigation experience.
  */
 export function NavigateView({
+  preferredLanguage,
   aiObservations,
   humanFeedback,
   fieldReports,
@@ -141,6 +143,7 @@ export function NavigateView({
           destinationNodeId: targetDestText.trim() ? undefined : targetDestId || undefined,
           destinationText: targetDestText.trim() || undefined,
           includeGeminiExplanation: true,
+          language: preferredLanguage || undefined,
         });
         setRouteResponse(result);
         setSelectedRouteId(

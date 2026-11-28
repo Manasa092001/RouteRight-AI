@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { APP_CONFIG, resolveGeminiModelName } from './server/config/appConfig';
+import { emergencyRouter } from './server/routes/emergencyRoutes';
 import { intelligenceRouter } from './server/routes/intelligenceRoutes';
 import { navigationRouter } from './server/routes/navigationRoutes';
 import { roadScanRouter } from './server/routes/roadScanRoutes';
@@ -50,6 +51,7 @@ async function startServer(): Promise<void> {
 
   app.use('/api/road-scan', roadScanRouter);
   app.use('/api/navigation', navigationRouter);
+  app.use('/api/emergency', emergencyRouter);
   app.use('/api', intelligenceRouter);
 
   // Express JSON body limit / syntax error handler

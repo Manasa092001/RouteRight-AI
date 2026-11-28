@@ -6,8 +6,13 @@ RouteRight AI is a full-stack multimodal web application that pairs the **Gemini
 
 ---
 
-## Phase 1, Phase 2 & Phase 3 Capabilities
+## Phase 1–4 Capabilities
 
+- **Phase 4 Smart Emergency Corridor & Real-Time Multilingual Alerts:**
+  - **Ambulance Operator View (`/?tab=emergency&view=operator`):** Authorized demonstration-only dispatch (real-world emergency activation disabled until official authority verification), ambulance-compatible route confirmation, simulated ambulance movement, live route switching with automatic corridor recalculation, active alerted driver count, and one-click journey end/cancellation.
+  - **Participating Driver View (`/?tab=emergency&view=driver`):** Real-time **Server-Sent Events (SSE)** alerts delivered independently in each driver's own preferred language (e.g., Hindi, Tamil, Arabic RTL, Spanish) with demonstration distance, ETA, safe give-way instructions, optional chime, and Web Speech API voice announcements.
+  - **Deterministic Corridor Targeting:** Alerts only participating drivers ahead on the confirmed route in the forward direction; excludes drivers on unrelated roads or behind the ambulance; auto-expires alerts when passed, rerouted, ended, or when location data becomes stale.
+  - **User-Defined Default Language & RTL Support:** Searchable first-launch and Settings language selector across 18 Indian & international languages + custom language requests, persisted in `localStorage` across sessions (never hardcoded to English), with validated cached urgent safety translations and transparent fallback.
 - **Road Scan:** Upload 1–5 local road photos, capture live camera images on supported devices, fetch authorized online road images, or test with built-in sample photographs.
 - **Gemini Decisions API Pre-Screening (`gemini-decision-1`):** Evaluates road vs. non-road validation, visible obstacles, narrow passages, road surface condition, and visual uncertainty in a zero-output-token pass using calibrated API-returned confidence scores. Fast-rejects high-confidence non-road images, escalates road/low-confidence/conflicting cases to Gemini 4 Neon, and falls back gracefully if Decisions API is unavailable.
 - **Improved Six-Vehicle Intelligence (`gemini-4-neon`):** Explicitly distinguishes **Motorcycle / Scooter** (motorized two-wheelers — never bicycles), **Auto-rickshaw**, **Car / SUV**, **Bus**, **Truck**, and **Ambulance**, separating every vehicle evaluation into **Physical Accessibility**, **Legal Accessibility** (never assuming unsigned highway bans), and **Operational Safety**.

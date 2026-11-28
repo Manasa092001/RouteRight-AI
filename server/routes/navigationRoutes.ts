@@ -76,6 +76,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
     destinationNodeId,
     destinationText,
     includeGeminiExplanation,
+    language,
   } = parsed.data;
 
   const originNode = resolveNetworkNode({
@@ -135,6 +136,7 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
     destination: destinationNode,
     result: routingResult,
     includeGemini: includeGeminiExplanation,
+    language,
   });
 
   const originInputMode = originCoordinates

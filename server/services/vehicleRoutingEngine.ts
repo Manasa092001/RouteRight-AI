@@ -38,7 +38,12 @@ import {
 } from './demoRoadNetwork';
 
 const EARTH_RADIUS_METERS = 6_371_000;
-const COORDINATE_MATCH_RADIUS_METERS = 450;
+/**
+ * Phase 4 tightened road-evidence proximity threshold (reviewed down from 450 m).
+ * Proximity alone is NEVER treated as verified road-segment identity — uncorroborated
+ * coordinates within 120 m are downgraded to an advisory warning requiring verification.
+ */
+export const COORDINATE_MATCH_RADIUS_METERS = 120;
 const MAX_SIMPLE_PATHS = 8;
 const MAX_PATH_HOPS = 6;
 
@@ -65,14 +70,42 @@ export function haversineDistanceMeters(a: LatLngPoint, b: LatLngPoint): number 
 }
 
 /**
- * Computes minimum distance in meters from a coordinate to any vertex of a road segment.
+ * Computes minimum perpendicular distance in meters from a coordinate to a polyline segment
+ * (projected locally in meters around the point's latitude).
  */
 export function distanceToSegmentMeters(point: LatLngPoint, segment: RoadNetworkSegment): number {
+  if (segment.geometry.length === 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (segment.geometry.length === 1) {
+    return haversineDistanceMeters(point, segment.geometry[0]);
+  }
+
+  const cosLat = Math.cos((point.lat * Math.PI) / 180);
+  const metersPerDegLat = 111_320;
+  const metersPerDegLng = 111_320 * cosLat;
+
+  const toXY = (p: LatLngPoint) => ({
+    x: (p.lng - point.lng) * metersPerDegLng,
+    y: (p.lat - point.lat) * metersPerDegLat,
+  });
+
   let minDistance = Number.POSITIVE_INFINITY;
-  for (const vertex of segment.geometry) {
-    const d = haversineDistanceMeters(point, vertex);
-    if (d < minDistance) {
-      minDistance = d;
+  for (let i = 0; i < segment.geometry.length - 1; i++) {
+    const a = toXY(segment.geometry[i]);
+    const b = toXY(segment.geometry[i + 1]);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    let t = 0;
+    if (lenSq > 0) {
+      t = Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / lenSq));
+    }
+    const projX = a.x + t * dx;
+    const projY = a.y + t * dy;
+    const dist = Math.hypot(projX, projY);
+    if (dist < minDistance) {
+      minDistance = dist;
     }
   }
   return minDistance;
@@ -247,6 +280,7 @@ export function evaluateSegmentForVehicle(
       recordId: `baseline-${segment.id}`,
       label: segment.name,
       matchedBy: 'baseline',
+      matchConfidence: 'baseline',
       recordedAt: segment.baselineVerifiedAt ?? new Date(nowMs).toISOString(),
       freshness: classifyEvidenceFreshness(segment.baselineVerifiedAt, nowMs),
       vehicleStatus: baselineVehicleStatus,
@@ -277,28 +311,38 @@ export function evaluateSegmentForVehicle(
   // 2. Match persisted AI observations (Gemini 4 Neon + Decisions API) + separate Human Feedback overrides
   const validObservations = intelligence.aiObservations.filter((obs) => obs.aiResult.isRoadImage);
   for (const obs of validObservations) {
-    let matchedBy: 'coordinates' | 'road_label' | null = null;
+    const labelMatches = matchesSegmentByLabel(obs.roadLabel, obs.areaContext, segment);
+    let withinRadius = false;
     let distanceMeters: number | undefined;
 
-    // Only use verified user-supplied coordinates; never fabricate or match unrelated photos
+    // Only use verified user-supplied coordinates; never fabricate or match unrelated photos.
+    // Proximity alone (<= 120 m) is treated as an advisory match, NEVER verified segment identity.
     if (obs.coordinates && obs.coordinates.source === 'user_supplied') {
       const dist = distanceToSegmentMeters(
         { lat: obs.coordinates.latitude, lng: obs.coordinates.longitude },
         segment,
       );
       if (dist <= COORDINATE_MATCH_RADIUS_METERS) {
-        matchedBy = 'coordinates';
+        withinRadius = true;
         distanceMeters = Math.round(dist);
       }
     }
 
-    if (!matchedBy && matchesSegmentByLabel(obs.roadLabel, obs.areaContext, segment)) {
-      matchedBy = 'road_label';
-    }
-
-    if (!matchedBy) {
+    if (!withinRadius && !labelMatches) {
       continue;
     }
+
+    const matchedBy: MatchedRoadEvidence['matchedBy'] =
+      withinRadius && labelMatches
+        ? 'coordinates_corroborated'
+        : labelMatches
+          ? 'road_label'
+          : 'coordinates_advisory';
+
+    const isCorroboratedIdentity = matchedBy !== 'coordinates_advisory';
+    const matchConfidence: MatchedRoadEvidence['matchConfidence'] = isCorroboratedIdentity
+      ? 'verified_corroborated'
+      : 'proximity_advisory';
 
     const aiAssessment = obs.aiResult.vehicleAssessments.find((v) => v.vehicle === vehicle);
     const humanOverrides = getLatestHumanCorrectionsByVehicle(obs.id, intelligence.humanFeedback);
@@ -311,17 +355,25 @@ export function evaluateSegmentForVehicle(
         recordId: humanOverride.id,
         label: obs.roadLabel,
         matchedBy,
+        matchConfidence,
         distanceMeters,
         recordedAt: humanOverride.createdAt,
         freshness,
         vehicleStatus: humanOverride.correctedStatus,
-        summary: `Human field verification (${humanOverride.contributorName}): ${humanOverride.supportingObservation}`,
+        summary: isCorroboratedIdentity
+          ? `Human field verification (${humanOverride.contributorName}): ${humanOverride.supportingObservation}`
+          : `Nearby proximity advisory (${distanceMeters} m, road identity unverified): ${humanOverride.supportingObservation}`,
       });
 
-      // Human verification overrides AI status for this segment
-      physicalStatus = worstStatus(physicalStatus, humanOverride.correctedStatus);
-      if (humanOverride.correctedStatus === 'red') {
-        exclusionReason = `Human field verification marked ${segment.name} unsuitable: ${humanOverride.supportingObservation}`;
+      if (isCorroboratedIdentity) {
+        // Corroborated human verification overrides AI status for this segment
+        physicalStatus = worstStatus(physicalStatus, humanOverride.correctedStatus);
+        if (humanOverride.correctedStatus === 'red') {
+          exclusionReason = `Human field verification marked ${segment.name} unsuitable: ${humanOverride.supportingObservation}`;
+        }
+      } else if (humanOverride.correctedStatus !== 'green') {
+        // Proximity-only match never hard-excludes a segment; flags amber caution instead
+        operationalStatus = worstStatus(operationalStatus, 'amber');
       }
     } else if (aiAssessment) {
       const freshness = classifyEvidenceFreshness(obs.createdAt, nowMs);
@@ -330,24 +382,31 @@ export function evaluateSegmentForVehicle(
         recordId: obs.id,
         label: obs.roadLabel,
         matchedBy,
+        matchConfidence,
         distanceMeters,
         recordedAt: obs.createdAt,
         freshness,
         vehicleStatus: aiAssessment.status,
-        summary: aiAssessment.reason,
+        summary: isCorroboratedIdentity
+          ? aiAssessment.reason
+          : `Nearby proximity advisory (${distanceMeters} m, road identity unverified): ${aiAssessment.reason}`,
         modelsUsed: obs.modelsUsed ?? [obs.modelName],
       });
 
-      if (aiAssessment.dimensions) {
-        physicalStatus = worstStatus(physicalStatus, aiAssessment.dimensions.physicalAccessibility.status);
-        legalStatus = worstStatus(legalStatus, aiAssessment.dimensions.legalAccessibility.status);
-        operationalStatus = worstStatus(operationalStatus, aiAssessment.dimensions.operationalSafety.status);
-      } else {
-        physicalStatus = worstStatus(physicalStatus, aiAssessment.status);
-      }
+      if (isCorroboratedIdentity) {
+        if (aiAssessment.dimensions) {
+          physicalStatus = worstStatus(physicalStatus, aiAssessment.dimensions.physicalAccessibility.status);
+          legalStatus = worstStatus(legalStatus, aiAssessment.dimensions.legalAccessibility.status);
+          operationalStatus = worstStatus(operationalStatus, aiAssessment.dimensions.operationalSafety.status);
+        } else {
+          physicalStatus = worstStatus(physicalStatus, aiAssessment.status);
+        }
 
-      if (aiAssessment.status === 'red') {
-        exclusionReason = `AI Road Scan (${obs.modelName}) flagged ${segment.name} unsuitable: ${aiAssessment.reason}`;
+        if (aiAssessment.status === 'red') {
+          exclusionReason = `AI Road Scan (${obs.modelName}) flagged ${segment.name} unsuitable: ${aiAssessment.reason}`;
+        }
+      } else if (aiAssessment.status !== 'green') {
+        operationalStatus = worstStatus(operationalStatus, 'amber');
       }
     }
 
@@ -387,6 +446,7 @@ export function evaluateSegmentForVehicle(
       recordId: report.id,
       label: report.roadLabel,
       matchedBy: 'road_label',
+      matchConfidence: 'verified_corroborated',
       recordedAt: report.createdAt,
       freshness,
       vehicleStatus: reportStatus,

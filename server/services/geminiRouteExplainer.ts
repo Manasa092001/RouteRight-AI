@@ -121,8 +121,9 @@ export async function generateRouteExplanation(params: {
   destination: RoadNetworkNode;
   result: ComputeVehicleRoutesResult;
   includeGemini: boolean;
+  language?: string;
 }): Promise<RouteGeminiExplanation> {
-  const { vehicle, origin, destination, result, includeGemini } = params;
+  const { vehicle, origin, destination, result, includeGemini, language } = params;
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!includeGemini || !apiKey) {
@@ -191,7 +192,7 @@ export async function generateRouteExplanation(params: {
           role: 'user',
           parts: [
             {
-              text: `You are RouteRight AI's vehicle-aware navigation explainer. Explain the deterministic routing outcome below in clear, cautious, plain language.
+              text: `You are RouteRight AI's vehicle-aware navigation explainer. Explain the deterministic routing outcome below in clear, cautious, plain language${language && language !== 'en' ? ` in the user's preferred language (${language})` : ''}.
 RULES:
 - Never fabricate measurements, GPS coordinates, or live traffic data.
 - Clearly treat distances/times as demonstration network estimates.

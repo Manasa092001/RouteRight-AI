@@ -146,3 +146,20 @@ Express Server (server.ts — Port 3000 / Cloud Run PORT)
 ### 7.4 Deployment Independence & Reproducibility
 - Packaged with a multi-stage [`Dockerfile`](./Dockerfile), Cloud Run template ([`deploy/cloudrun.yaml`](./deploy/cloudrun.yaml)), and Cloud Run-independent configs ([`render.yaml`](./render.yaml), [`fly.toml`](./fly.toml)).
 - Includes a reproducible Kaggle notebook ([`notebooks/routeright_ai_phase3_demo.ipynb`](./notebooks/routeright_ai_phase3_demo.ipynb)) using Kaggle Secrets (`GEMINI_API_KEY`).
+
+---
+
+## 8. Phase 4 Architecture — Smart Emergency Corridor & Personalized Multilingual Intelligence
+
+### 8.1 Tightened Road-Evidence Matching (120 m Corroborated Threshold)
+- Reviewed and tightened the Phase 3 450 m vertex-proximity threshold in `server/services/vehicleRoutingEngine.ts` to a **120 m perpendicular point-to-polyline distance**.
+- Proximity alone is **never** treated as verified road-segment identity: uncorroborated coordinates within 120 m are marked `proximity_advisory` (adding an `amber` caution) and never hard-exclude a road segment; only label-corroborated or explicit road-label matches (`verified_corroborated`) carry full segment identity.
+
+### 8.2 Deterministic Smart Emergency Corridor (`server/services/emergencyCorridorService.ts`)
+- **Authorization & Safety Boundary:** Demonstration operators authorize via `POST /api/emergency/operator/authorize` (`mode: 'demonstration'`). Real-world emergency activation (`mode: 'live_emergency'`) is explicitly rejected (`403 REAL_EMERGENCY_DISABLED`) until official dispatch authority verification is integrated. No patient information is collected, traffic signals are never controlled, and road clearance is never guaranteed.
+- **Deterministic Route-Aware Targeting (Zero LLM Location Guessing):** Tracks cumulative ambulance distance along the confirmed vehicle-compatible route and evaluates every participating driver deterministically against the route's segment offsets, direction (`forward`), lookahead window (3.2 km), and location freshness TTL (120 s).
+- **Real-Time SSE & Anti-Distraction Controls (`server/routes/emergencyRoutes.ts`):** Streams real-time updates over `GET /api/emergency/events` to multi-tab Operator and Driver views with per-driver alert deduplication, rate limiting (4 s / 0.25 km bucket), automatic expiration (passed ambulance or stale location), route-switch corridor recalculation, and immediate cancellation on journey end.
+
+### 8.3 Personalized Multilingual Intelligence (`shared/i18nCatalog.ts` + `server/services/i18nService.ts`)
+- **No Hardcoded English Default:** First-launch searchable Language Selection screen (`LanguageSelectionModal.tsx`) lets users pick from 18 Indian and international languages (Unicode regional scripts + RTL support for Arabic & Urdu) or request additional languages, persisting their preference in `localStorage` and exposing Settings in the top bar.
+- **Independent Driver Alert Localization:** Urgent emergency corridor notifications render instantaneously from validated cached safety translation packs in each driver's own preferred language (independent of the ambulance operator's language). Non-urgent dynamic explanations use Gemini 4 Neon (`language` parameter + `/api/emergency/i18n/translate`), while unsupported languages/voices show a transparent fallback notice without overwriting the user's saved preference.

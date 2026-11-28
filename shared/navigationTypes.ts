@@ -78,7 +78,8 @@ export interface MatchedRoadEvidence {
   sourceType: 'ai_scan' | 'human_feedback' | 'field_report' | 'baseline_network';
   recordId: string;
   label: string;
-  matchedBy: 'coordinates' | 'road_label' | 'baseline';
+  matchedBy: 'coordinates_corroborated' | 'coordinates_advisory' | 'road_label' | 'baseline';
+  matchConfidence: 'verified_corroborated' | 'proximity_advisory' | 'baseline';
   distanceMeters?: number;
   recordedAt: string;
   freshness: EvidenceFreshness;
@@ -249,6 +250,7 @@ export const NavigationRouteRequestSchema = z.object({
   destinationNodeId: z.string().trim().min(1).max(80).optional(),
   destinationText: z.string().trim().max(160).optional(),
   includeGeminiExplanation: z.boolean().optional().default(true),
+  language: z.string().trim().min(2).max(40).optional(),
 });
 
 export type NavigationRouteRequest = z.infer<typeof NavigationRouteRequestSchema>;

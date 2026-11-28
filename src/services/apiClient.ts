@@ -5,6 +5,12 @@
  */
 
 import type {
+  DriverDirection,
+  EmergencyCorridorSnapshot,
+  EmergencyJourneyMode,
+  ParticipatingDriver,
+} from '../../shared/emergencyTypes';
+import type {
   NavigationNetworkResponse,
   NavigationRouteRequest,
   NavigationRouteResponse,
@@ -195,4 +201,127 @@ export async function computeNavigationRoutes(
     body: JSON.stringify(payload),
   });
   return parseJsonResponse<NavigationRouteResponse>(response);
+}
+
+/**
+ * Authorizes a demonstration-only emergency operator session token.
+ */
+export async function authorizeDemoOperator(
+  operatorName: string,
+  mode: EmergencyJourneyMode = 'demonstration',
+): Promise<{ token: string; operatorName: string; mode: 'demonstration' }> {
+  const response = await fetch('/api/emergency/operator/authorize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ operatorName, mode }),
+  });
+  return parseJsonResponse(response);
+}
+
+/**
+ * Fetches the current Smart Emergency Corridor snapshot.
+ */
+export async function fetchEmergencyState(): Promise<EmergencyCorridorSnapshot> {
+  const response = await fetch('/api/emergency/state');
+  return parseJsonResponse<EmergencyCorridorSnapshot>(response);
+}
+
+/**
+ * Activates a simulated emergency corridor journey on a confirmed route.
+ */
+export async function activateEmergencyJourney(
+  operatorToken: string,
+  payload: {
+    mode?: EmergencyJourneyMode;
+    originNodeId: string;
+    destinationNodeId: string;
+    routeId?: string;
+  },
+): Promise<EmergencyCorridorSnapshot> {
+  const response = await fetch('/api/emergency/journey/activate', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-operator-token': operatorToken,
+    },
+    body: JSON.stringify({ mode: payload.mode ?? 'demonstration', ...payload }),
+  });
+  return parseJsonResponse<EmergencyCorridorSnapshot>(response);
+}
+
+/**
+ * Moves the simulated ambulance forward along its confirmed route.
+ */
+export async function advanceEmergencyJourney(
+  operatorToken: string,
+  journeyId: string,
+  stepKm: number = 0.55,
+): Promise<EmergencyCorridorSnapshot> {
+  const response = await fetch(`/api/emergency/journey/${encodeURIComponent(journeyId)}/advance`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-operator-token': operatorToken,
+    },
+    body: JSON.stringify({ stepKm }),
+  });
+  return parseJsonResponse<EmergencyCorridorSnapshot>(response);
+}
+
+/**
+ * Switches the active ambulance route and recalculates the alert corridor.
+ */
+export async function switchEmergencyRoute(
+  operatorToken: string,
+  journeyId: string,
+  routeId: string,
+): Promise<EmergencyCorridorSnapshot> {
+  const response = await fetch(`/api/emergency/journey/${encodeURIComponent(journeyId)}/route`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-operator-token': operatorToken,
+    },
+    body: JSON.stringify({ routeId }),
+  });
+  return parseJsonResponse<EmergencyCorridorSnapshot>(response);
+}
+
+/**
+ * Ends the active emergency journey and cancels all driver notifications.
+ */
+export async function endEmergencyJourney(
+  operatorToken: string,
+  journeyId: string,
+): Promise<EmergencyCorridorSnapshot> {
+  const response = await fetch(`/api/emergency/journey/${encodeURIComponent(journeyId)}/end`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-operator-token': operatorToken,
+    },
+    body: JSON.stringify({}),
+  });
+  return parseJsonResponse<EmergencyCorridorSnapshot>(response);
+}
+
+/**
+ * Registers or updates a simulated driver's location, direction, and independent preferred language.
+ */
+export async function registerEmergencyDriver(payload: {
+  driverId: string;
+  label: string;
+  segmentId: string;
+  segmentProgress: number;
+  direction: DriverDirection;
+  preferredLanguage: string;
+  locationConsent: boolean;
+  isRealLocation?: boolean;
+}): Promise<{ driver: ParticipatingDriver; snapshot: EmergencyCorridorSnapshot }> {
+  const response = await fetch('/api/emergency/drivers/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse(response);
 }

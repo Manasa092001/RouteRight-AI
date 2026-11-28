@@ -1,11 +1,15 @@
 /**
- * Purpose: Root React application component for RouteRight AI (Phase 1).
- * Use cases: Manages top-level navigation across Navigate, Road Scan, Report Road, and
- * Road Intelligence, synchronizes persisted AI & human intelligence from the Express API,
- * and coordinates cross-tab inspection workflows.
+ * Purpose: Root React application component for RouteRight AI 2.0 (Phases 1–4).
+ * Use cases: Manages user-defined default language (first-launch selector + RTL support +
+ * Settings), URL-parameterized multi-tab Emergency Corridor views, and cross-tab
+ * Road Scan, Navigate, Report Road, and Road Intelligence workflows.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  LANGUAGE_CATALOG,
+  resolveLanguagePack,
+} from '../shared/i18nCatalog';
 import type {
   AccessibilityStatus,
   AiRoadObservationRecord,
@@ -14,8 +18,10 @@ import type {
   HumanFeedbackRecord,
   VehicleType,
 } from '../shared/roadTypes';
-import { AppNavigation, type AppTab } from './components/layout/AppNavigation';
+import { LanguageSelectionModal } from './components/common/LanguageSelectionModal';
+import { EmergencyCorridorView } from './components/emergency/EmergencyCorridorView';
 import { RoadIntelligenceView } from './components/intelligence/RoadIntelligenceView';
+import { AppNavigation, type AppTab } from './components/layout/AppNavigation';
 import { NavigateView } from './components/navigate/NavigateView';
 import { ReportRoadView } from './components/reportRoad/ReportRoadView';
 import { RoadScanView } from './components/roadScan/RoadScanView';
@@ -27,11 +33,75 @@ import {
   type ScannerConfigResponse,
 } from './services/apiClient';
 
-/**
- * Renders the full RouteRight AI Phase 1 application shell.
- */
+const LANGUAGE_STORAGE_KEY = 'routeright_user_lang';
+
+function readInitialUrlState(): {
+  tab: AppTab;
+  emergencyView: 'operator' | 'driver';
+  driverId: string;
+} {
+  if (typeof window === 'undefined') {
+    return { tab: 'road-scan', emergencyView: 'operator', driverId: 'driver-ahead' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = params.get('tab');
+  const validTabs: AppTab[] = [
+    'navigate',
+    'road-scan',
+    'emergency',
+    'report-road',
+    'road-intelligence',
+  ];
+  const tab: AppTab = validTabs.includes(rawTab as AppTab) ? (rawTab as AppTab) : 'road-scan';
+  const emergencyView = params.get('view') === 'driver' ? 'driver' : 'operator';
+  const driverId = params.get('driverId') || 'driver-ahead';
+  return { tab, emergencyView, driverId };
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>('road-scan');
+  const initialUrl = useMemo(() => readInitialUrlState(), []);
+  const [activeTab, setActiveTab] = useState<AppTab>(initialUrl.tab);
+
+  // User-defined default language (never hardcoded to English on first launch)
+  const [userLanguage, setUserLanguage] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [languageModalOpen, setLanguageModalOpen] = useState<boolean>(() => {
+    try {
+      return !window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    } catch {
+      return true;
+    }
+  });
+
+  const resolvedLanguage = useMemo(() => resolveLanguagePack(userLanguage), [userLanguage]);
+
+  // Apply Unicode direction (LTR/RTL) and document lang attribute cleanly
+  useEffect(() => {
+    document.documentElement.dir = resolvedLanguage.dir;
+    document.documentElement.lang = resolvedLanguage.resolvedCode;
+  }, [resolvedLanguage]);
+
+  function handleSaveUserLanguage(languageCode: string): void {
+    setUserLanguage(languageCode);
+    setLanguageModalOpen(false);
+    try {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, languageCode);
+    } catch {
+      // Ignore storage errors in private mode
+    }
+  }
+
+  const languageBadgeLabel = useMemo(() => {
+    if (!userLanguage) return 'Select Language';
+    const match = LANGUAGE_CATALOG.find((l) => l.code === userLanguage);
+    return match ? match.nativeName : userLanguage;
+  }, [userLanguage]);
+
   const [scannerConfig, setScannerConfig] = useState<ScannerConfigResponse | null>(null);
   const [aiObservations, setAiObservations] = useState<AiRoadObservationRecord[]>([]);
   const [humanFeedback, setHumanFeedback] = useState<HumanFeedbackRecord[]>([]);
@@ -40,10 +110,6 @@ export default function App() {
   const [isLoadingIntelligence, setIsLoadingIntelligence] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  /**
-   * Loads persisted road intelligence and server scanner config on application mount.
-   * Never auto-populates stale observations into the active Road Scan workspace.
-   */
   const loadBackendData = useCallback(async () => {
     setIsLoadingIntelligence(true);
     setLoadError(null);
@@ -57,9 +123,7 @@ export default function App() {
       setHumanFeedback(intelligenceData.humanFeedback);
       setFieldReports(intelligenceData.fieldReports);
       setActiveObservations((current) => {
-        if (current.length === 0) {
-          return [];
-        }
+        if (current.length === 0) return [];
         return current.map(
           (obs) => intelligenceData.aiObservations.find((item) => item.id === obs.id) ?? obs,
         );
@@ -77,25 +141,16 @@ export default function App() {
     loadBackendData();
   }, [loadBackendData]);
 
-  /**
-   * Prepends newly completed AI road observation(s) and displays their independent cards.
-   */
   function handleObservationsCreated(observations: AiRoadObservationRecord[]): void {
     const newIds = new Set(observations.map((item) => item.id));
     setAiObservations((prev) => [...observations, ...prev.filter((item) => !newIds.has(item.id))]);
     setActiveObservations(observations);
   }
 
-  /**
-   * Clears currently displayed scan results in the Road Scan workspace.
-   */
   function handleClearActiveObservations(): void {
     setActiveObservations([]);
   }
 
-  /**
-   * Submits human field feedback to the server and updates local state cleanly.
-   */
   async function handleSubmitHumanFeedback(payload: {
     observationId: string;
     vehicle: VehicleType;
@@ -108,9 +163,6 @@ export default function App() {
     setHumanFeedback((prev) => [response.feedback, ...prev]);
   }
 
-  /**
-   * Submits a standalone field road report and updates local state cleanly.
-   */
   async function handleSubmitFieldReport(input: {
     roadLabel: string;
     areaContext: string;
@@ -124,18 +176,12 @@ export default function App() {
     setFieldReports((prev) => [response.report, ...prev]);
   }
 
-  /**
-   * Opens any stored AI observation in the Road Scan detail view for inspection or feedback.
-   */
   function handleInspectObservation(observation: AiRoadObservationRecord): void {
     setActiveObservations([observation]);
     setActiveTab('road-scan');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  /**
-   * Navigates directly to Road Scan ready for a fresh road photograph upload.
-   */
   function handleStartNewScan(): void {
     setActiveObservations([]);
     setActiveTab('road-scan');
@@ -148,9 +194,37 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onNewScanClick={handleStartNewScan}
+        languageCode={userLanguage}
+        languageLabel={languageBadgeLabel}
+        translations={resolvedLanguage.pack}
+        onOpenLanguageSettings={() => setLanguageModalOpen(true)}
       />
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 pb-24 md:pb-14">
+      <LanguageSelectionModal
+        isOpen={languageModalOpen}
+        isFirstLaunch={!userLanguage}
+        currentLanguage={userLanguage}
+        onSelectLanguage={handleSaveUserLanguage}
+        onClose={() => setLanguageModalOpen(false)}
+      />
+
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 pb-24 lg:pb-14">
+        {resolvedLanguage.fallbackUsed && resolvedLanguage.fallbackNotice && (
+          <div
+            role="status"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/35 bg-amber-500/[0.08] px-4 py-2.5 text-xs text-amber-200"
+          >
+            <span>{resolvedLanguage.fallbackNotice}</span>
+            <button
+              type="button"
+              onClick={() => setLanguageModalOpen(true)}
+              className="underline font-medium text-amber-100"
+            >
+              Change Language
+            </button>
+          </div>
+        )}
+
         {loadError && (
           <div
             role="alert"
@@ -180,12 +254,21 @@ export default function App() {
 
         {activeTab === 'navigate' && (
           <NavigateView
+            preferredLanguage={userLanguage}
             aiObservations={aiObservations}
             humanFeedback={humanFeedback}
             fieldReports={fieldReports}
             onGoToScan={handleStartNewScan}
             onInspectObservation={handleInspectObservation}
             onSubmitFieldReport={handleSubmitFieldReport}
+          />
+        )}
+
+        {activeTab === 'emergency' && (
+          <EmergencyCorridorView
+            initialView={initialUrl.emergencyView}
+            initialDriverId={initialUrl.driverId}
+            userLanguage={userLanguage}
           />
         )}
 
@@ -212,7 +295,7 @@ export default function App() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
           <span>RouteRight AI · The right road for the right vehicle.</span>
           <span>
-            AI road observations are visual guidance only · Verify live clearance before driving or emergency dispatch
+            AI road observations and simulated emergency corridors are demonstration guidance only · Verify live clearance
           </span>
         </div>
       </footer>

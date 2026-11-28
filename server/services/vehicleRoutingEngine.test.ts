@@ -136,8 +136,8 @@ test('coordinate-matched AI observation and human feedback override integrate cl
   const matchedObservation: AiRoadObservationRecord = {
     id: 'scan-canal-01',
     createdAt: new Date().toISOString(),
-    roadLabel: 'Midtown Bridge Photo',
-    areaContext: 'Canal Zone',
+    roadLabel: 'Old Canal Bridge Avenue',
+    areaContext: 'Midtown Canal',
     imageHash: 'hash-1',
     modelName: 'gemini-4-neon',
     modelsUsed: ['gemini-decision-1', 'gemini-4-neon'],
@@ -283,4 +283,61 @@ test('reports evidence coverage and unverified segments transparently and classi
     resolveNetworkNode({ coordinates: { lat: 12.9717, lng: 77.5947 } })?.id,
     'central-hub',
   );
+});
+
+test('proximity alone (without corroborated road identity) is treated as advisory and never hard-excludes a segment', () => {
+  const uncorroboratedNearbyPhoto: AiRoadObservationRecord = {
+    id: 'scan-proximity-only',
+    createdAt: new Date().toISOString(),
+    roadLabel: 'Unlabelled Nearby Photo',
+    areaContext: 'Unknown Side Street',
+    imageHash: 'hash-prox',
+    modelName: 'gemini-4-neon',
+    coordinates: {
+      latitude: 12.9694,
+      longitude: 77.6098, // Within 120 m of Old Canal Bridge Avenue, but no road-name corroboration
+      source: 'user_supplied',
+    },
+    cachedHit: false,
+    images: [],
+    aiResult: {
+      isRoadImage: true,
+      rejectionReason: null,
+      sceneSummary: 'Blocked side street.',
+      roadCharacter: 'Narrow street',
+      surfaceCondition: 'Blocked',
+      turningAndVisibility: 'Poor',
+      confidence: 'medium',
+      imageCountAnalyzed: 1,
+      hazards: [],
+      vehicleAssessments: [
+        { vehicle: 'bike', status: 'red', reason: 'Blocked', driverWarning: 'Avoid' },
+        { vehicle: 'auto', status: 'red', reason: 'Blocked', driverWarning: 'Avoid' },
+        { vehicle: 'car', status: 'red', reason: 'Blocked', driverWarning: 'Avoid' },
+        { vehicle: 'bus', status: 'red', reason: 'Blocked', driverWarning: 'Avoid' },
+        { vehicle: 'truck', status: 'red', reason: 'Blocked', driverWarning: 'Avoid' },
+        { vehicle: 'ambulance', status: 'red', reason: 'Blocked', driverWarning: 'Avoid' },
+      ],
+      ambulanceSafetyNotice: 'Verify live clearance.',
+      limitationsNote: 'Visual guidance only.',
+    },
+  };
+
+  const result = computeVehicleAwareRoutes({
+    vehicle: 'car',
+    originNode: centralHub,
+    destinationNode: districtHospital,
+    intelligence: {
+      aiObservations: [uncorroboratedNearbyPhoto],
+      humanFeedback: [],
+      fieldReports: [],
+    },
+  });
+
+  // Old Canal Bridge Avenue must NOT be hard-excluded solely from an uncorroborated proximity hit
+  const canalRoute = result.candidateRoutes.find((r) => /Old Canal Bridge Avenue/i.test(r.corridorName));
+  assert.ok(canalRoute, 'Proximity-only observation must not hard-exclude Old Canal Bridge Avenue');
+  const canalSeg = canalRoute.segments.find((s) => s.segmentId === 'seg-canal-bridge')!;
+  const advisory = canalSeg.matchedEvidence.find((e) => e.recordId === 'scan-proximity-only');
+  assert.equal(advisory?.matchConfidence, 'proximity_advisory');
 });
