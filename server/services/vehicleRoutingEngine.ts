@@ -391,10 +391,9 @@ export function evaluateSegmentForVehicle(
         if (humanOverride.correctedStatus === 'red') {
           exclusionReason = `Human field verification marked ${segment.name} unsuitable: ${humanOverride.supportingObservation}`;
         }
-      } else if (humanOverride.correctedStatus !== 'green') {
-        // Proximity-only match never hard-excludes a segment; flags amber caution instead
-        operationalStatus = worstStatus(operationalStatus, 'amber');
       }
+      // Proximity-only (uncorroborated) matches are recorded as informational advisories only
+      // and never downgrade verified road segments.
     } else if (aiAssessment) {
       const freshness = classifyEvidenceFreshness(obs.createdAt, nowMs);
       matchedEvidence.push({
@@ -422,9 +421,9 @@ export function evaluateSegmentForVehicle(
         } else if (aiAssessment.status === 'amber') {
           operationalStatus = worstStatus(operationalStatus, 'amber');
         }
-      } else if (aiAssessment.status !== 'green') {
-        operationalStatus = worstStatus(operationalStatus, 'amber');
       }
+      // Proximity-only (uncorroborated) matches are recorded as informational advisories only
+      // and never downgrade verified road segments.
     }
 
     // Surface AI-detected hazards as predictive bottlenecks
