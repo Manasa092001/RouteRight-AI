@@ -1,0 +1,103 @@
+1
+00:00:00,500 --> 00:00:03,800
+Not every road is suitable for every vehicle.
+
+2
+00:00:03,800 --> 00:00:08,800
+Narrow streets, parked vehicles and damaged roads can create unnecessary traffic bottlenecks.
+
+3
+00:00:08,800 --> 00:00:13,500
+In cities like Bengaluru, these challenges also affect emergency vehicle movement.
+
+4
+00:00:13,500 --> 00:00:16,300
+RouteRight AI — Every vehicle. Every language. Every life matters.
+
+5
+00:00:17,240 --> 00:00:24,270
+RouteRight AI evaluates routes according to vehicle characteristics and available road evidence.
+
+6
+00:00:24,270 --> 00:00:31,300
+By guiding vehicles towards suitable roads, it aims to reduce avoidable bottlenecks and improve traffic distribution.
+
+7
+00:00:38,640 --> 00:00:44,807
+Using Gemini 4 Neon and Gemini Decision 1, RouteRight AI interprets real road photographs
+
+8
+00:00:44,807 --> 00:00:50,973
+to identify visible obstacles, accessibility concerns and road conditions.
+
+9
+00:00:50,973 --> 00:00:57,140
+AI observations complement geographic evidence, helping drivers make more informed decisions.
+
+10
+00:01:03,040 --> 00:01:07,290
+RouteRight AI provides vehicle-specific navigation with a moving vehicle marker,
+
+11
+00:01:07,290 --> 00:01:11,540
+street-level tracking and multilingual voice guidance.
+
+12
+00:01:11,840 --> 00:01:15,200
+[App Voice · English Nav] In 200 metres, turn left.
+
+13
+00:01:15,480 --> 00:01:18,670
+[App Voice · Kannada Nav] ಮುನ್ನೂರು ಮೀಟರ್ ನಂತರ ಬಲಕ್ಕೆ ತಿರುಗಿ.
+
+14
+00:01:18,950 --> 00:01:22,190
+[App Voice · English Nav] You have arrived at your destination.
+
+15
+00:01:24,040 --> 00:01:29,823
+Unlike indiscriminate emergency alerts, RouteRight AI targets only relevant participating drivers
+
+16
+00:01:29,823 --> 00:01:35,607
+travelling along the ambulance's affected route.
+
+17
+00:01:35,607 --> 00:01:41,390
+Drivers on unrelated roads are not unnecessarily alerted, allowing unaffected traffic to continue moving normally.
+
+18
+00:01:41,690 --> 00:01:47,830
+[Simulated Alert · Stage 1 Advance Warning] An ambulance is approaching your route. Please prepare to give way safely.
+
+19
+00:01:48,110 --> 00:01:54,210
+[Simulated Alert · Stage 2 Kannada Proximity] ಆಂಬ್ಯುಲೆನ್ಸ್ ಬಹಳ ಹತ್ತಿರದಲ್ಲಿದೆ. ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತವಾಗಿ ದಾರಿ ಮಾಡಿಕೊಡಿ.
+
+20
+00:01:54,490 --> 00:01:59,770
+[Simulated Alert · Stage 3 Passed] The ambulance has passed. Continue your journey safely.
+
+21
+00:02:00,050 --> 00:02:02,880
+[Simulated Alert · Stage 4 Cleared] Emergency corridor cleared.
+
+22
+00:02:03,610 --> 00:02:09,003
+RouteRight AI goes beyond multilingual voice alerts.
+
+23
+00:02:09,003 --> 00:02:16,450
+Users can switch the entire application interface to their preferred language, making navigation more accessible and inclusive.
+
+24
+00:02:17,450 --> 00:02:23,850
+Right vehicle. Right road. Right alert. Right time.
+
+25
+00:02:23,850 --> 00:02:30,250
+Starting with Bengaluru, RouteRight AI explores a smarter, safer and more inclusive future for Indian mobility.
+
+26
+00:02:30,250 --> 00:02:36,650
+Every vehicle. Every language. Every life matters.

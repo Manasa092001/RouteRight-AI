@@ -1,0 +1,364 @@
+{
+  "dataset": "Bengaluru Real Residential Road Photographs (7 Privacy-Safe Images)",
+  "privacy_protection": "Originals preserved locally; public copies have license plates, house numbers, and pedestrians blurred and all EXIF/GPS metadata stripped.",
+  "primary_examples": [
+    "02_wider_residential_parked_cars.jpg",
+    "05_extremely_narrow_passage.jpg"
+  ],
+  "total_images": 7,
+  "results": [
+    {
+      "filename": "01_narrow_debris_lane.jpg",
+      "label": "Narrow Unpaved Residential Lane with Debris",
+      "public_path": "data/real_roads/public/01_narrow_debris_lane.jpg",
+      "masked_regions_count": 0,
+      "exif_stripped": true,
+      "scan_status": "ok",
+      "analysis": {
+        "is_road_image": true,
+        "road_width_estimate": "narrow",
+        "obstacles": [
+          "narrow walls",
+          "uneven surface",
+          "loose bricks",
+          "debris and litter",
+          "leaning glass panels"
+        ],
+        "parking_on_road": false,
+        "suitability_by_vehicle": {
+          "bike": "Risky",
+          "auto": "Risky",
+          "car": "Unsuitable",
+          "bus": "Unsuitable",
+          "truck": "Unsuitable",
+          "ambulance": "Unsuitable"
+        },
+        "confidence": "Uncertain",
+        "reasoning": "This appears to be a narrow, partially paved alley bordered by building walls, with uneven ground, loose bricks, litter, and panels leaning along the left edge. Because there is no vehicle, person, or lane marking in the alley for scale, exact clearance is uncertain, though it looks too tight for cars, ambulances, and larger vehicles while bikes or autos may find the debris and rough surface risky.",
+        "model_used": "gemini-4-neon",
+        "decision_model_used": "gemini-decision-1",
+        "decision_signals": [
+          {
+            "question": "has_visible_obstacles",
+            "value": "Yes",
+            "confidence": 0.81
+          },
+          {
+            "question": "is_road_image",
+            "value": "Yes",
+            "confidence": 0.86
+          },
+          {
+            "question": "is_narrow_passage",
+            "value": "Yes",
+            "confidence": 0.88
+          }
+        ],
+        "cached": false
+      }
+    },
+    {
+      "filename": "02_wider_residential_parked_cars.jpg",
+      "label": "Wider Residential Road with Parked Vehicles (Primary Example 1)",
+      "public_path": "data/real_roads/public/02_wider_residential_parked_cars.jpg",
+      "masked_regions_count": 3,
+      "exif_stripped": true,
+      "scan_status": "ok",
+      "analysis": {
+        "is_road_image": true,
+        "road_width_estimate": "narrow",
+        "obstacles": [
+          "parked cars",
+          "parked two-wheelers",
+          "potholes and broken road surface",
+          "roadside utility poles",
+          "protruding concrete block on the right edge"
+        ],
+        "parking_on_road": true,
+        "suitability_by_vehicle": {
+          "bike": "Suitable",
+          "auto": "Suitable",
+          "car": "Risky",
+          "bus": "Unsuitable",
+          "truck": "Unsuitable",
+          "ambulance": "Risky"
+        },
+        "confidence": "Likely",
+        "reasoning": "This narrow urban street has multiple cars and two-wheelers parked along the right side, reducing the remaining lane width alongside patches of damaged asphalt and roadside utility poles. Bikes and autos appear passable with caution, whereas passage may be tight or easily blocked for cars and ambulances, and larger vehicles like buses and trucks appear unsuitable.",
+        "model_used": "gemini-4-neon",
+        "decision_model_used": "gemini-decision-1",
+        "decision_signals": [
+          {
+            "question": "has_visible_obstacles",
+            "value": "Yes",
+            "confidence": 0.91
+          },
+          {
+            "question": "is_road_image",
+            "value": "Yes",
+            "confidence": 0.88
+          },
+          {
+            "question": "is_narrow_passage",
+            "value": "Yes",
+            "confidence": 0.77
+          }
+        ],
+        "cached": false
+      }
+    },
+    {
+      "filename": "03_narrow_passage_ramp_view1.jpg",
+      "label": "Narrow Damaged Passage with Entrance Ramp",
+      "public_path": "data/real_roads/public/03_narrow_passage_ramp_view1.jpg",
+      "masked_regions_count": 1,
+      "exif_stripped": true,
+      "scan_status": "ok",
+      "analysis": {
+        "is_road_image": true,
+        "road_width_estimate": "narrow",
+        "obstacles": [
+          "narrow walls",
+          "broken uneven pavement",
+          "protruding concrete ramp",
+          "parked two-wheelers",
+          "partially open gate"
+        ],
+        "parking_on_road": true,
+        "suitability_by_vehicle": {
+          "bike": "Suitable",
+          "auto": "Risky",
+          "car": "Unsuitable",
+          "bus": "Unsuitable",
+          "truck": "Unsuitable",
+          "ambulance": "Unsuitable"
+        },
+        "confidence": "Likely",
+        "reasoning": "This narrow residential lane is bordered closely by walls and has broken pavement, a protruding entrance ramp on the right, and parked two-wheelers further ahead. It appears passable for bikes with caution, may be very tight for an auto, and appears unsuitable for cars, ambulances, or larger vehicles.",
+        "model_used": "gemini-4-neon",
+        "decision_model_used": "gemini-decision-1",
+        "decision_signals": [
+          {
+            "question": "is_narrow_passage",
+            "value": "Yes",
+            "confidence": 0.88
+          },
+          {
+            "question": "is_road_image",
+            "value": "Yes",
+            "confidence": 0.84
+          },
+          {
+            "question": "has_visible_obstacles",
+            "value": "Yes",
+            "confidence": 0.57
+          }
+        ],
+        "cached": false
+      }
+    },
+    {
+      "filename": "04_tight_corner_scooters_cart.jpg",
+      "label": "Tight Residential Corner with Parked Scooters & Ramps",
+      "public_path": "data/real_roads/public/04_tight_corner_scooters_cart.jpg",
+      "masked_regions_count": 3,
+      "exif_stripped": true,
+      "scan_status": "ok",
+      "analysis": {
+        "is_road_image": true,
+        "road_width_estimate": "narrow",
+        "obstacles": [
+          "parked scooters",
+          "protruding concrete ramp and stone slabs",
+          "uneven road surface with loose debris",
+          "handcarts",
+          "close building walls",
+          "utility poles"
+        ],
+        "parking_on_road": true,
+        "suitability_by_vehicle": {
+          "bike": "Suitable",
+          "auto": "Risky",
+          "car": "Unsuitable",
+          "bus": "Unsuitable",
+          "truck": "Unsuitable",
+          "ambulance": "Unsuitable"
+        },
+        "confidence": "Likely",
+        "reasoning": "This appears to be a narrow residential alley with parked scooters, protruding concrete ramps, stone slabs, and uneven pavement further limiting the clearance. While the lane appears passable for two-wheelers, the tight space and obstacles may make it difficult for auto-rickshaws and likely unsuitable for cars, ambulances, or larger vehicles.",
+        "model_used": "gemini-4-neon",
+        "decision_model_used": "gemini-decision-1",
+        "decision_signals": [
+          {
+            "question": "has_visible_obstacles",
+            "value": "Yes",
+            "confidence": 0.91
+          },
+          {
+            "question": "is_narrow_passage",
+            "value": "Yes",
+            "confidence": 0.88
+          },
+          {
+            "question": "is_road_image",
+            "value": "Yes",
+            "confidence": 0.89
+          }
+        ],
+        "cached": false
+      }
+    },
+    {
+      "filename": "05_extremely_narrow_passage.jpg",
+      "label": "Extremely Narrow Residential Passage with Steps (Primary Example 2)",
+      "public_path": "data/real_roads/public/05_extremely_narrow_passage.jpg",
+      "masked_regions_count": 0,
+      "exif_stripped": true,
+      "scan_status": "ok",
+      "analysis": {
+        "is_road_image": true,
+        "road_width_estimate": "narrow",
+        "obstacles": [
+          "narrow walls",
+          "protruding concrete steps and ramp",
+          "broken and uneven concrete surface",
+          "loose rubble and debris",
+          "low wall ledge"
+        ],
+        "parking_on_road": false,
+        "suitability_by_vehicle": {
+          "bike": "Risky",
+          "auto": "Unsuitable",
+          "car": "Unsuitable",
+          "bus": "Unsuitable",
+          "truck": "Unsuitable",
+          "ambulance": "Unsuitable"
+        },
+        "confidence": "Uncertain",
+        "reasoning": "The photograph shows a very narrow residential alley bounded closely by walls, with protruding concrete steps, a small ramp, and a damaged, uneven surface with loose rubble. It appears too narrow for autos, cars, larger vehicles, or an ambulance, and while a bike may be able to pass, the tight clearance and broken pavement make passage risky.",
+        "model_used": "gemini-4-neon",
+        "decision_model_used": "gemini-decision-1",
+        "decision_signals": [
+          {
+            "question": "is_narrow_passage",
+            "value": "Yes",
+            "confidence": 0.89
+          },
+          {
+            "question": "is_road_image",
+            "value": "Yes",
+            "confidence": 0.84
+          },
+          {
+            "question": "has_visible_obstacles",
+            "value": "No",
+            "confidence": 0.69
+          }
+        ],
+        "cached": false
+      }
+    },
+    {
+      "filename": "06_residential_pothole_scooters.jpg",
+      "label": "Residential Street with Surface Damage & Parked Scooters",
+      "public_path": "data/real_roads/public/06_residential_pothole_scooters.jpg",
+      "masked_regions_count": 3,
+      "exif_stripped": true,
+      "scan_status": "ok",
+      "analysis": {
+        "is_road_image": true,
+        "road_width_estimate": "narrow",
+        "obstacles": [
+          "parked car on the left",
+          "parked scooters along both edges",
+          "encroaching concrete ramps",
+          "uneven road surface and wet patches",
+          "low-hanging tree branches",
+          "obscured area blocking view ahead"
+        ],
+        "parking_on_road": true,
+        "suitability_by_vehicle": {
+          "bike": "Suitable",
+          "auto": "Suitable",
+          "car": "Risky",
+          "bus": "Unsuitable",
+          "truck": "Unsuitable",
+          "ambulance": "Unsuitable"
+        },
+        "confidence": "Likely",
+        "reasoning": "This appears to be a narrow residential lane constrained by a parked car, parked scooters, concrete ramps, and low-hanging tree branches ahead. While two-wheelers and autos appear passable with caution over the uneven surface, clearance may be tight or easily blocked for cars, emergency ambulances, and larger vehicles.",
+        "model_used": "gemini-4-neon",
+        "decision_model_used": "gemini-decision-1",
+        "decision_signals": [
+          {
+            "question": "is_narrow_passage",
+            "value": "Yes",
+            "confidence": 0.82
+          },
+          {
+            "question": "is_road_image",
+            "value": "Yes",
+            "confidence": 0.88
+          },
+          {
+            "question": "has_visible_obstacles",
+            "value": "Yes",
+            "confidence": 0.82
+          }
+        ],
+        "cached": false
+      }
+    },
+    {
+      "filename": "07_tight_corner_debris_view2.jpg",
+      "label": "Tight Residential Corner with Stone Block & Debris",
+      "public_path": "data/real_roads/public/07_tight_corner_debris_view2.jpg",
+      "masked_regions_count": 2,
+      "exif_stripped": true,
+      "scan_status": "ok",
+      "analysis": {
+        "is_road_image": true,
+        "road_width_estimate": "narrow",
+        "obstacles": [
+          "parked scooters",
+          "protruding concrete ramps",
+          "large stone slabs",
+          "uneven surface and loose debris",
+          "close building walls",
+          "utility pole"
+        ],
+        "parking_on_road": true,
+        "suitability_by_vehicle": {
+          "bike": "Suitable",
+          "auto": "Risky",
+          "car": "Unsuitable",
+          "bus": "Unsuitable",
+          "truck": "Unsuitable",
+          "ambulance": "Unsuitable"
+        },
+        "confidence": "Likely",
+        "reasoning": "This narrow residential lane has parked scooters on both sides, protruding concrete ramps, stone slabs, and uneven pavement with debris between close building walls. It appears passable for two-wheelers, may be tight for an auto, and appears too narrow and obstructed for cars, ambulances, or larger vehicles.",
+        "model_used": "gemini-4-neon",
+        "decision_model_used": "gemini-decision-1",
+        "decision_signals": [
+          {
+            "question": "is_road_image",
+            "value": "Yes",
+            "confidence": 0.87
+          },
+          {
+            "question": "is_narrow_passage",
+            "value": "Yes",
+            "confidence": 0.88
+          },
+          {
+            "question": "has_visible_obstacles",
+            "value": "Yes",
+            "confidence": 0.89
+          }
+        ],
+        "cached": false
+      }
+    }
+  ]
+}

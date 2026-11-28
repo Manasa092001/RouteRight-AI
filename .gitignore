@@ -3,14 +3,36 @@ build/
 dist/
 coverage/
 .DS_Store
+Thumbs.db
 *.log
+*.tmp
+*.bak
 .env
 .env.*
 !.env.example
 .aistudio/
 .playwright-cli/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
 server/data/*.json
 *.pem
 *.key
 *credentials*.json
 service-account*.json
+
+# Exclude unmasked original road photographs (keep privacy-safe data/real_roads/public/)
+data/real_roads/originals/
+
+# Exclude large video/audio recordings & intermediate FFmpeg work folders
+*.mp4
+*.webm
+*.wav
+submission_video/recordings/
+submission_video/work/
+submission_video/work_v2/
+submission_video/RouteRight_AI_Narration.txt
+submission_video/RouteRight_AI_Subtitles.srt
+submission_video/RouteRight_AI_Thumbnail.png

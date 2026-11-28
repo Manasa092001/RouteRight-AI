@@ -1,0 +1,15 @@
+{
+  "road_width_estimate": "wide",
+  "obstacles": [],
+  "parking_on_road": false,
+  "suitability_by_vehicle": {
+    "bike": "Suitable",
+    "auto": "Suitable",
+    "car": "Suitable",
+    "bus": "Suitable",
+    "truck": "Suitable",
+    "ambulance": "Suitable"
+  },
+  "confidence": "Likely",
+  "reasoning": "Clear multi-lane arterial road with visible lane markings and no roadside parking or obstructions; appears passable for all vehicle classes, though conditions should always be verified."
+}

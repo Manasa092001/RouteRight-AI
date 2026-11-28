@@ -1,0 +1,19 @@
+{
+  "road_width_estimate": "narrow",
+  "obstacles": [
+    "Curbside two-wheelers",
+    "Close boundary walls",
+    "Utility poles near road edge"
+  ],
+  "parking_on_road": true,
+  "suitability_by_vehicle": {
+    "bike": "Suitable",
+    "auto": "Suitable",
+    "car": "Risky",
+    "bus": "Unsuitable",
+    "truck": "Unsuitable",
+    "ambulance": "Unsuitable"
+  },
+  "confidence": "Likely",
+  "reasoning": "The lane appears narrow with boundary walls and parked two-wheelers leaving minimal passing room; a bus, truck, or ambulance would likely get blocked."
+}

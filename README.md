@@ -2,6 +2,9 @@
 
 **The right road for the right vehicle — a Vehicle Accessibility Intelligence Layer for Navigation Platforms.**
 
+> **Watch the Official Demonstration Video (Google Gemini 4 Sprints — Bangalore Edition):**  
+> https://youtu.be/FVLOFVeP4XM
+
 RouteRight AI 2.0 is a standalone proof-of-concept full-stack web application that enhances existing navigation routes with vehicle-specific road accessibility intelligence. Rather than attempting to recreate Google Maps or requiring compulsory road photographs, users simply enter a starting location (or use current GPS), enter any destination, and pick one of six motorized vehicle classes (**Motorcycle / Scooter**, **Auto-rickshaw**, **Car / SUV**, **Bus**, **Truck**, **Ambulance**). RouteRight AI automatically retrieves real-world candidate routes from **OpenStreetMap (Nominatim + OSRM)**, evaluates vehicle-specific road suitability using road attributes, community Road Memory, **Gemini Decision 1 (`gemini-decision-1`)**, and **Gemini 4 Neon (`gemini-4-neon`)**, clearly separates **Verified Restrictions**, **AI Predictions**, and **Unknown Conditions**, and lets drivers begin turn-by-turn guidance or hand off to external maps. Road photograph scanning is available as an **optional community contribution** feature.
 
 ---
@@ -163,6 +166,14 @@ docker run -p 3000:3000 -e GEMINI_API_KEY=your_key -e GEMINI_MODEL=gemini-4-neon
 ---
 
 ## Documentation
+
+## Hackathon Release Highlights (Google Gemini 4 Sprints — Bangalore Edition)
+
+- **Real Road Photograph Analysis (`Gemini 4 Neon` + `Gemini Decision 1`):** Evaluates real Bengaluru street photographs (privacy-safe copies with license plates, house numbers, and pedestrians masked and EXIF/GPS metadata stripped) for apparent width, driving space, parked vehicles, road surface damage, construction debris, entrance ramps, turning restrictions, and visible obstacles across all six motorized vehicle categories. Communicates honest uncertainty (`Likely` / `Uncertain`) when visual evidence is insufficient rather than inventing exact measurements.
+- **Vehicle-Aware Congestion Management:** Evaluates candidate routes deterministically across **Motorcycle, Auto-rickshaw, Car/SUV, Bus, Truck, and Ambulance** using Green (Suitable), Orange (Caution/Uncertain), and Red (Incompatible) classifications. By guiding vehicles toward suitable roads, RouteRight AI aims to reduce avoidable local bottlenecks and improve traffic distribution — without claiming to eliminate urban congestion or integrate live commercial traffic telemetry.
+- **Targeted Smart Emergency Corridor (Simulation):** Demonstrates route-aware ambulance notifications across four clear stages (**Advance Warning**, **Proximity Alert**, **Ambulance Passed**, and **Corridor Cleared**) that target only relevant participating drivers travelling along the ambulance's affected route. **Unaffected traffic on unrelated roads is not unnecessarily alerted and continues moving normally.** Real-world emergency dispatch remains disabled (`403 REAL_EMERGENCY_DISABLED`).
+- **Seven-Language Accessibility & Natural Navigation Voice (91 Verified Audio Assets):** Hybrid voice engine supporting **English (India), Kannada, Hindi, Tamil, Telugu, Marathi, and Arabic** with **91 verified bundled native-pronunciation MP3 audio assets** (`28` emergency corridor alerts + `63` navigation guidance prompts). Includes natural Indian English pronunciation, a speech-only Bengaluru road-name pronunciation dictionary (preserving original UI text), context-aware abbreviation expansion, strict emergency audio priority, and native regional neural voices without using an English voice for regional text.
+- **Responsible AI Limitations:** Deterministic physical/legal checks always precede AI; Gemini never fabricates road widths or overrides verified restrictions; zero patient data is collected; no red-light crossing or unsafe maneuvers are ever instructed; all Gemini API calls run exclusively server-side with per-IP rate limiting.
 
 ## Smart Emergency Corridor 2.0 (v2.3.0)
 

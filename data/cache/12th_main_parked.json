@@ -1,0 +1,18 @@
+{
+  "road_width_estimate": "medium",
+  "obstacles": [
+    "Roadside parked vehicles",
+    "Uneven road shoulders"
+  ],
+  "parking_on_road": true,
+  "suitability_by_vehicle": {
+    "bike": "Suitable",
+    "auto": "Suitable",
+    "car": "Suitable",
+    "bus": "Suitable",
+    "truck": "Risky",
+    "ambulance": "Risky"
+  },
+  "confidence": "Likely",
+  "reasoning": "Moderate two-lane street where curbside parking and uneven edges narrow the usable corridor; passable for a city bus with care, but risky for wide trucks or urgent ambulance passage."
+}

@@ -1,35 +1,31 @@
-# Multi-stage production Dockerfile for RouteRight AI 2.0
-# Compatible with Google Cloud Run, Render, Fly.io, Railway, and any Node.js container host.
+# Multi-stage unified production Dockerfile for RouteRight AI (React + FastAPI)
+# Single-origin HTTPS service for Google Cloud Run (1 worker for in-memory demo sessions).
 
-FROM node:22-alpine AS builder
+FROM node:22-alpine AS frontend-builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY . .
+COPY index.html tsconfig.json vite.config.ts ./
+COPY src ./src
+COPY public ./public
 RUN npm run build
 
-FROM node:22-alpine AS runner
+FROM python:3.12-slim AS runner
 WORKDIR /app
 
-ENV NODE_ENV=production
-ENV PORT=3000
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PORT=8080
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm install --no-save tsx
+COPY backend/requirements.txt ./backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
 
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/server.ts ./server.ts
-COPY --from=builder /app/server ./server
-COPY --from=builder /app/shared ./shared
+COPY backend ./backend
+COPY data ./data
+COPY --from=frontend-builder /app/dist ./dist
 
-RUN mkdir -p /app/server/data
+EXPOSE 8080
 
-EXPOSE 3000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:${PORT}/api/health || exit 1
-
-CMD ["npx", "tsx", "server.ts"]
+CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1"]

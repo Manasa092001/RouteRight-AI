@@ -1,0 +1,42 @@
+ROUTERIGHT AI — FINAL DEMONSTRATION VIDEO V2 NARRATION SCRIPT
+Event: Google Gemini 4 Sprints — Bangalore Edition
+Narrator Voice: Indian English (en-IN-PrabhatNeural) | Verified Bundled Audio Assets: 91
+==========================================================================
+
+Scene 1 — Real-World Problem (0:00–0:16)
+----------------------------------------------------------------
+Narrator: Not every road is suitable for every vehicle. Narrow streets, parked vehicles and damaged roads can create unnecessary traffic bottlenecks. In cities like Bengaluru, these challenges also affect emergency vehicle movement.
+
+Scene 2 — Vehicle Awareness (0:16–0:38)
+----------------------------------------------------------------
+Narrator: RouteRight AI evaluates routes according to vehicle characteristics and available road evidence. By guiding vehicles towards suitable roads, it aims to reduce avoidable bottlenecks and improve traffic distribution.
+
+Scene 3 — Gemini Road Intelligence (0:37–1:02)
+----------------------------------------------------------------
+Narrator: Using Gemini 4 Neon and Gemini Decision 1, RouteRight AI interprets real road photographs to identify visible obstacles, accessibility concerns and road conditions. AI observations complement geographic evidence, helping drivers make more informed decisions.
+
+Scene 4 — Intelligent Navigation (1:02–1:23)
+----------------------------------------------------------------
+Narrator: RouteRight AI provides vehicle-specific navigation with a moving vehicle marker, street-level tracking and multilingual voice guidance.
+  [App Voice · English Nav] In 200 metres, turn left.  (actual asset: public/audio/nav/en_left.mp3)
+  [App Voice · Kannada Nav] ಮುನ್ನೂರು ಮೀಟರ್ ನಂತರ ಬಲಕ್ಕೆ ತಿರುಗಿ.  (actual asset: public/audio/nav/kn_right.mp3)
+  [App Voice · English Nav] You have arrived at your destination.  (actual asset: public/audio/nav/en_arrive.mp3)
+
+Scene 5 — Smart Emergency Corridor (1:23–2:03)
+----------------------------------------------------------------
+Narrator: Unlike indiscriminate emergency alerts, RouteRight AI targets only relevant participating drivers travelling along the ambulance's affected route. Drivers on unrelated roads are not unnecessarily alerted, allowing unaffected traffic to continue moving normally.
+  [Simulated Alert · Stage 1 Advance Warning] An ambulance is approaching your route. Please prepare to give way safely.  (actual asset: public/audio/emergency/en_advance_warning.mp3)
+  [Simulated Alert · Stage 2 Kannada Proximity] ಆಂಬ್ಯುಲೆನ್ಸ್ ಬಹಳ ಹತ್ತಿರದಲ್ಲಿದೆ. ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತವಾಗಿ ದಾರಿ ಮಾಡಿಕೊಡಿ.  (actual asset: public/audio/emergency/kn_proximity_alert.mp3)
+  [Simulated Alert · Stage 3 Passed] The ambulance has passed. Continue your journey safely.  (actual asset: public/audio/emergency/en_passed.mp3)
+  [Simulated Alert · Stage 4 Cleared] Emergency corridor cleared.  (actual asset: public/audio/emergency/en_cleared.mp3)
+
+Scene 6 — Multilingual Accessibility (2:03–2:36)
+----------------------------------------------------------------
+Narrator: RouteRight AI supports seven languages through a hybrid voice system with 91 bundled audio assets, making essential navigation and emergency announcements more accessible.
+  [English Alert] An ambulance is approaching nearby. Please give way safely.  (actual asset: public/audio/emergency/en_proximity_alert.mp3)
+  [Kannada Alert] ಆಂಬ್ಯುಲೆನ್ಸ್ ನಿಮ್ಮ ಮಾರ್ಗದಲ್ಲಿ ಬರುತ್ತಿದೆ. ದಯವಿಟ್ಟು ಸುರಕ್ಷಿತವಾಗಿ ದಾರಿ ಮಾಡಿಕೊಡಲು ಸಿದ್ಧರಾಗಿ.  (actual asset: public/audio/emergency/kn_advance_warning.mp3)
+  [Hindi Alert] एम्बुलेंस बहुत पास आ रही है। कृपया सुरक्षित तरीके से रास्ता दें।  (actual asset: public/audio/emergency/hi_proximity_alert.mp3)
+
+Scene 7 — Closing (2:35–2:55)
+----------------------------------------------------------------
+Narrator: Right vehicle. Right road. Right alert. Right time. Starting with Bengaluru, RouteRight AI explores a smarter, safer and more inclusive future for Indian mobility. Every vehicle. Every language. Every life matters.
