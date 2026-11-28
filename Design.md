@@ -116,4 +116,33 @@ Express Server (server.ts — Port 3000 / Cloud Run PORT)
 2. **Stage 2 — Gemini 4 Neon Multimodal Reasoning (`server/services/geminiRoadAnalyzer.ts`):** Evaluates all six explicitly defined motorized vehicles (**Motorcycle / Scooter ≠ bicycle**, **Auto-rickshaw**, **Car / SUV**, **Bus**, **Truck**, **Ambulance**) across three separated dimensions: **Physical Accessibility**, **Legal Accessibility** (never assuming unsigned highway bans), and **Operational Safety**.
 3. **Stage 3 — Policy Guardrails & Reconciliation (`shared/roadValidation.ts`):** Enforces motorcycle/bicycle disambiguation, prevents blanket rejections solely for visible overhead wires/trees/parked vehicles, enforces the ambulance safety invariant, cross-checks Decisions vs. Neon signals for conflicts, and attaches a factual **AI Decision Trace** (`decisionTrace`).
 4. **Cache Invalidation:** `ROAD_SCAN_PROMPT_VERSION` bumped to `road-scan-v3.0-phase2` so outdated Phase 1 cache entries are invalidated automatically.
-5. **Intelligent Road Memory:** Stores unique observation ID, SHA-256 image hash, timestamp, models used, road characteristics, vehicle compatibility results, verification status, and optional user-supplied coordinates (never fabricated), keeping AI predictions and human feedback strictly separate. Google Maps integration is deferred to Phase 3.
+5. **Intelligent Road Memory:** Stores unique observation ID, SHA-256 image hash, timestamp, models used, road characteristics, vehicle compatibility results, verification status, and optional user-supplied coordinates (never fabricated), keeping AI predictions and human feedback strictly separate.
+
+---
+
+## 7. Phase 3 Architecture — Intelligent Vehicle-Aware Navigation
+
+### 7.1 Maps & Routing Provider Strategy
+- Checks whether `GOOGLE_MAPS_API_KEY` is configured on the server; never activates paid Google Maps Platform services without approval.
+- Because Google Maps JavaScript API / Routes API credentials are unavailable, Phase 3 immediately provides an interactive **Leaflet + OpenStreetMap** map (`src/components/navigate/NavigationMap.tsx`) backed by a clearly labelled **Metro District Demonstration Road Network** (`server/services/demoRoadNetwork.ts`).
+- All routes, distances, and travel time estimates are transparently labelled as demonstration graph data and are never presented as live traffic telemetry.
+
+### 7.2 Deterministic Vehicle-Aware Routing Engine (`server/services/vehicleRoutingEngine.ts`)
+- **Simple-Path Enumeration & Multi-Factor Ranking:** Computes candidate corridors between origin (selected landmark, manual text query, or device geolocation mapped to nearest demonstration node) and destination, scoring every segment dynamically across:
+  1. Selected motorized vehicle category (`bike`, `auto`, `car`, `bus`, `truck`, `ambulance`)
+  2. Verified physical & legal restrictions
+  3. Operational hazards (narrow passages, temporary obstructions, road damage, sharp turns)
+  4. Road evidence freshness (`fresh` ≤ 24h, `recent` ≤ 7d, `aging` ≤ 30d, `stale` > 30d, `unverified`)
+  5. Missing/unverified segment penalties & transparent evidence coverage percentage
+  6. Demonstration travel distance and estimated duration
+- **Strict Exclusion & Verification-Required Guardrail:** Verified incompatible (`red`) segments exclude the route into `excludedRoutes` with explicit reasons. When no sufficiently supported route exists (or evidence coverage is critically low), the engine reports `verificationRequired: true` instead of recommending an unsafe route.
+
+### 7.3 Road Intelligence Integration, Predictive Bottlenecks & Last-Mile Accessibility
+- **Evidence Matching:** Overlays live `intelligenceStore` records (`aiObservations`, `humanFeedback`, `fieldReports`) via Haversine proximity to verified `user_supplied` coordinates (≤ 450 m) or explicit road-label matching. Human feedback overrides AI predictions while preserving separate provenance; unrelated photos are never assigned to road segments.
+- **Predictive Bottlenecks & Live Re-Ranking:** Highlights upcoming narrow passages, temporary obstructions, surface damage, and heavy-vehicle restrictions. Submitting a new field report persists to `/api/reports` and immediately recalculates route rankings.
+- **Emergency & Last-Mile Access:** Provides ambulance-specific bottleneck warnings, mandatory non-guarantee safety notices, and graph-supported last-mile staging points (e.g., Civic Center Square, 0.35 km from Heritage Old Town Clinic) when final segments are inaccessible.
+- **Gemini 4 Neon Route Explainer (`server/services/geminiRouteExplainer.ts`):** Generates grounded plain-language explanations of route rankings, warnings, and verification checklists using `gemini-4-neon`, with transparent deterministic fallback (`source: 'deterministic_fallback'`) if credentials or quota are unavailable.
+
+### 7.4 Deployment Independence & Reproducibility
+- Packaged with a multi-stage [`Dockerfile`](./Dockerfile), Cloud Run template ([`deploy/cloudrun.yaml`](./deploy/cloudrun.yaml)), and Cloud Run-independent configs ([`render.yaml`](./render.yaml), [`fly.toml`](./fly.toml)).
+- Includes a reproducible Kaggle notebook ([`notebooks/routeright_ai_phase3_demo.ipynb`](./notebooks/routeright_ai_phase3_demo.ipynb)) using Kaggle Secrets (`GEMINI_API_KEY`).

@@ -1,0 +1,18 @@
+# Render.com Blueprint for RouteRight AI 2.0 (Cloud Run-independent Node.js hosting)
+services:
+  - type: web
+    name: routeright-ai
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_MODEL
+        value: gemini-4-neon
+      - key: GEMINI_DECISION_MODEL
+        value: gemini-decision-1
+      - key: GEMINI_API_KEY
+        sync: false

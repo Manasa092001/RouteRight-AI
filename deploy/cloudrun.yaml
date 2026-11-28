@@ -1,0 +1,42 @@
+# Google Cloud Run service configuration template for RouteRight AI 2.0
+# Do not deploy without explicit approval. Configure GEMINI_API_KEY via Secret Manager.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: routeright-ai
+  labels:
+    app: routeright-ai
+    phase: phase-3
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "5"
+    spec:
+      containerConcurrency: 40
+      timeoutSeconds: 60
+      containers:
+        - image: gcr.io/YOUR_PROJECT_ID/routeright-ai:latest
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: GEMINI_MODEL
+              value: "gemini-4-neon"
+            - name: GEMINI_DECISION_MODEL
+              value: "gemini-decision-1"
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: GEMINI_API_KEY
+                  key: latest
+          resources:
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000

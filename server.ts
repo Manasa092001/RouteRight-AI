@@ -12,6 +12,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { APP_CONFIG, resolveGeminiModelName } from './server/config/appConfig';
 import { intelligenceRouter } from './server/routes/intelligenceRoutes';
+import { navigationRouter } from './server/routes/navigationRoutes';
 import { roadScanRouter } from './server/routes/roadScanRoutes';
 import { logError, logInfo } from './server/utils/logger';
 
@@ -48,6 +49,7 @@ async function startServer(): Promise<void> {
   });
 
   app.use('/api/road-scan', roadScanRouter);
+  app.use('/api/navigation', navigationRouter);
   app.use('/api', intelligenceRouter);
 
   // Express JSON body limit / syntax error handler

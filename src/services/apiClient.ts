@@ -1,9 +1,14 @@
 /**
  * Purpose: Typed HTTP client for communicating with the RouteRight AI Express backend.
  * Use cases: Calls server-side Gemini road scan, authorized URL fetch, road intelligence
- * retrieval, human feedback submission, and standalone field report submission endpoints.
+ * retrieval, human feedback submission, standalone field reports, and Phase 3 navigation APIs.
  */
 
+import type {
+  NavigationNetworkResponse,
+  NavigationRouteRequest,
+  NavigationRouteResponse,
+} from '../../shared/navigationTypes';
 import type {
   AccessibilityStatus,
   AnalyzeRoadApiResponse,
@@ -149,7 +154,7 @@ export async function submitHumanFeedback(input: {
 }
 
 /**
- * Submits a standalone human field report from the Report Road tab.
+ * Submits a standalone human field report from the Report Road or Navigate views.
  */
 export async function submitFieldRoadReport(input: {
   roadLabel: string;
@@ -167,4 +172,27 @@ export async function submitFieldRoadReport(input: {
     body: JSON.stringify(input),
   });
   return parseJsonResponse(response);
+}
+
+/**
+ * Loads the Phase 3 demonstration road network, provider status, and scenario presets.
+ */
+export async function fetchNavigationNetwork(): Promise<NavigationNetworkResponse> {
+  const response = await fetch('/api/navigation/network');
+  return parseJsonResponse<NavigationNetworkResponse>(response);
+}
+
+/**
+ * Computes dynamic vehicle-aware candidate routes, bottlenecks, last-mile staging points,
+ * and Gemini 4 Neon route accessibility explanations.
+ */
+export async function computeNavigationRoutes(
+  payload: NavigationRouteRequest,
+): Promise<NavigationRouteResponse> {
+  const response = await fetch('/api/navigation/routes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse<NavigationRouteResponse>(response);
 }

@@ -185,6 +185,7 @@ export default function App() {
             fieldReports={fieldReports}
             onGoToScan={handleStartNewScan}
             onInspectObservation={handleInspectObservation}
+            onSubmitFieldReport={handleSubmitFieldReport}
           />
         )}
 

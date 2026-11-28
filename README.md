@@ -6,15 +6,22 @@ RouteRight AI is a full-stack multimodal web application that pairs the **Gemini
 
 ---
 
-## Phase 1 & Phase 2 Capabilities
+## Phase 1, Phase 2 & Phase 3 Capabilities
 
 - **Road Scan:** Upload 1–5 local road photos, capture live camera images on supported devices, fetch authorized online road images, or test with built-in sample photographs.
 - **Gemini Decisions API Pre-Screening (`gemini-decision-1`):** Evaluates road vs. non-road validation, visible obstacles, narrow passages, road surface condition, and visual uncertainty in a zero-output-token pass using calibrated API-returned confidence scores. Fast-rejects high-confidence non-road images, escalates road/low-confidence/conflicting cases to Gemini 4 Neon, and falls back gracefully if Decisions API is unavailable.
 - **Improved Six-Vehicle Intelligence (`gemini-4-neon`):** Explicitly distinguishes **Motorcycle / Scooter** (motorized two-wheelers — never bicycles), **Auto-rickshaw**, **Car / SUV**, **Bus**, **Truck**, and **Ambulance**, separating every vehicle evaluation into **Physical Accessibility**, **Legal Accessibility** (never assuming unsigned highway bans), and **Operational Safety**.
+- **Phase 3 Intelligent Vehicle-Aware Navigation:**
+  - Interactive **Leaflet + OpenStreetMap** map powered by a clearly labelled **Metro District Demonstration Road Network** (`demonstration_graph`) when Google Maps Routes API credentials are unavailable — never presenting simulated distances or times as live traffic.
+  - **Dynamic Graph-Based Routing Engine (`server/services/vehicleRoutingEngine.ts`):** Enumerates candidate corridors and dynamically scores them using vehicle category, verified physical/legal restrictions, operational hazards, evidence freshness, and unverified segment penalties. Excludes verified incompatible segments and reports `verificationRequired` instead of recommending unsafe routes.
+  - **Road Intelligence Integration:** Geographically matches verified user-supplied coordinates and explicitly named road observations, human feedback overrides, and live field reports into route rankings, displaying evidence coverage % and unverified segments.
+  - **Predictive Bottleneck Detection & Live Re-Ranking:** Highlights narrow passages, temporary obstructions, road damage, and heavy-vehicle restrictions, and allows new field reports to immediately trigger dynamic route reevaluation.
+  - **Emergency & Last-Mile Accessibility:** Provides ambulance-specific bottleneck warnings, mandatory non-guarantee safety notices, and graph-supported last-mile staging points (e.g., Civic Center Square for Heritage Old Town Clinic) when the final approach is inaccessible.
+  - **Explainable Route Recommendations (`server/services/geminiRouteExplainer.ts`):** Uses **Gemini 4 Neon** (with transparent deterministic fallback) to explain why the recommended route is preferred, list key warnings, and provide a verification checklist.
 - **Explainable AI & Decision Trace:** Displays supporting visual evidence, detected hazards, missing information, verification requirements, simple driver warnings, and an expandable **AI Decision Trace** listing actual models used, processing stages, calibrated Decisions API probabilities, and escalation notes.
 - **Intelligent Road Memory:** Persists observation IDs, SHA-256 image hashes, timestamps, models used, road characteristics, vehicle compatibility results, verification status, optional user-supplied coordinates (never fabricated), and strictly separated human field corrections.
-- **Safety Guardrails:** Never asks for technical vehicle dimensions, never fabricates measurements or GPS coordinates, does not reject vehicles solely for visible overhead wires/trees/parked vehicles, and never guarantees ambulance route safety from photographs alone.
-- **Phase 3 Navigation Readiness:** Includes a vehicle-aware **Navigate** workspace prepared for future Google Maps Platform integration without fabricating live routes.
+- **Safety Guardrails:** Never asks for technical vehicle dimensions, never fabricates measurements or GPS coordinates, does not reject vehicles solely for visible overhead wires/trees/parked vehicles, and never guarantees ambulance route safety from photographs or demonstration maps alone.
+- **Reproducible Kaggle Notebook:** Includes [`notebooks/routeright_ai_phase3_demo.ipynb`](./notebooks/routeright_ai_phase3_demo.ipynb) demonstrating Gemini intelligence and dynamic vehicle-aware routing using Kaggle Secrets.
 
 ---
 
@@ -95,30 +102,39 @@ RouteRight AI is a full-stack multimodal web application that pairs the **Gemini
 
 ---
 
-## Preparing for Google Cloud Run Deployment
+## Deployment Preparation (Cloud Run & Platform-Independent Node.js Hosting)
 
-> Note: Do not deploy until Phase 1 review is approved.
+> Note: Do not deploy without explicit approval. RouteRight AI has zero lock-in to Google Cloud Run and runs on any standard Node.js 22+ or Docker host.
 
-RouteRight AI is structured for stateless/containerized deployment on Google Cloud Run:
+RouteRight AI is structured for stateless/containerized deployment:
 
 - Reads `PORT` automatically from the environment (`server/config/appConfig.ts`).
-- Exposes a lightweight readiness probe at `GET /api/health`.
-- Keeps `GEMINI_API_KEY` strictly in server environment variables / Cloud Secret Manager.
+- Exposes a lightweight readiness/liveness probe at `GET /api/health`.
+- Keeps `GEMINI_API_KEY` strictly in server environment variables / secret managers (never in frontend bundles).
+- Includes ready-to-use deployment configurations:
+  - [`Dockerfile`](./Dockerfile) — Multi-stage Node 22 Alpine container image.
+  - [`deploy/cloudrun.yaml`](./deploy/cloudrun.yaml) — Google Cloud Run Knative service template.
+  - [`render.yaml`](./render.yaml) — Render.com Node.js web service blueprint (no Cloud Run dependency).
+  - [`fly.toml`](./fly.toml) — Fly.io container deployment configuration.
 
-### Example Cloud Run Deployment Commands (when ready)
+### Example Cloud Run Deployment Commands (optional, when approved)
 
 ```bash
-# Build and push container image via Cloud Build
 gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/routeright-ai
-
-# Deploy to Cloud Run using Secret Manager for GEMINI_API_KEY
 gcloud run deploy routeright-ai \
   --image gcr.io/YOUR_PROJECT_ID/routeright-ai \
   --platform managed \
   --region us-central1 \
   --allow-unauthenticated \
-  --set-env-vars "NODE_ENV=production,GEMINI_MODEL=gemini-4-hydrogen" \
+  --set-env-vars "NODE_ENV=production,GEMINI_MODEL=gemini-4-neon,GEMINI_DECISION_MODEL=gemini-decision-1" \
   --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest"
+```
+
+### Example Local Docker Verification
+
+```bash
+docker build -t routeright-ai .
+docker run -p 3000:3000 -e GEMINI_API_KEY=your_key -e GEMINI_MODEL=gemini-4-neon routeright-ai
 ```
 
 ---
