@@ -16,6 +16,10 @@ import { MANDATORY_AMBULANCE_NOTICE } from '../../shared/roadValidation';
 import { logInfo, logWarn } from '../utils/logger';
 import type { ComputeVehicleRoutesResult } from './vehicleRoutingEngine';
 
+const ROUTE_EXPLANATION_TIMEOUT_MS = 4_500;
+const routeExplanationCache = new Map<string, { value: RouteGeminiExplanation; cachedAt: number }>();
+const ROUTE_EXPLANATION_CACHE_TTL_MS = 1000 * 60 * 20;
+
 const ROUTE_EXPLAINER_SCHEMA = {
   type: Type.OBJECT,
   properties: {
@@ -141,6 +145,21 @@ export async function generateRouteExplanation(params: {
   const modelName = resolveGeminiModelName();
   const vehicleLabel = VEHICLE_CATALOG.find((v) => v.id === vehicle)?.label ?? vehicle;
 
+  const cacheKey = [
+    vehicle,
+    origin.id,
+    destination.id,
+    result.recommendedRoute?.corridorName ?? 'none',
+    result.recommendedRoute?.totalDistanceKm ?? 0,
+    result.excludedRoutes.length,
+    language ?? 'en',
+  ].join('::');
+
+  const cached = routeExplanationCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < ROUTE_EXPLANATION_CACHE_TTL_MS) {
+    return cached.value;
+  }
+
   const compactContext = {
     networkNotice: 'Demonstration Road Network (sample graph data, not live traffic)',
     vehicle: vehicleLabel,
@@ -185,33 +204,38 @@ export async function generateRouteExplanation(params: {
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: modelName,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: `You are RouteRight AI's vehicle-aware navigation explainer. Explain the deterministic routing outcome below in clear, cautious, plain language${language && language !== 'en' ? ` in the user's preferred language (${language})` : ''}.
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model: modelName,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `You are RouteRight AI's vehicle-aware navigation explainer. Explain the deterministic routing outcome below in clear, cautious, plain language${language && language !== 'en' ? ` in the user's preferred language (${language})` : ''}.
 RULES:
 - Never fabricate measurements, GPS coordinates, or live traffic data.
-- Clearly treat distances/times as demonstration network estimates.
+- Clearly treat distances/times as estimated free-flow or demonstration network values.
 - For motorcycles/scooters, never refer to them as bicycles.
 - For ambulances, NEVER guarantee emergency vehicle safety; always require live dispatch and clearance confirmation.
 - Stay strictly grounded in the JSON facts below.
 
 ROUTING DATA:
 ${JSON.stringify(compactContext)}`,
-            },
-          ],
+              },
+            ],
+          },
+        ],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: ROUTE_EXPLAINER_SCHEMA,
+          temperature: 0.2,
         },
-      ],
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: ROUTE_EXPLAINER_SCHEMA,
-        temperature: 0.2,
-      },
-    });
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('Gemini explanation timed out after 4.5s')), ROUTE_EXPLANATION_TIMEOUT_MS),
+      ),
+    ]);
 
     const text = response.text?.trim();
     if (!text) {
@@ -242,10 +266,10 @@ ${JSON.stringify(compactContext)}`,
       recommendedCorridor: result.recommendedRoute?.corridorName ?? 'none',
     });
 
-    return {
+    const built: RouteGeminiExplanation = {
       source: 'gemini-4-neon',
       modelName,
-      summary: parsed.summary?.trim() || 'Route evaluation completed on the demonstration network.',
+      summary: parsed.summary?.trim() || 'Route evaluation completed.',
       whyPreferred:
         parsed.whyPreferred?.trim() ||
         result.recommendedRoute?.preferredOverAlternativeSummary ||
@@ -258,6 +282,12 @@ ${JSON.stringify(compactContext)}`,
         : ['Verify live traffic and posted local restrictions before departing.'],
       generatedAt: new Date().toISOString(),
     };
+    if (routeExplanationCache.size > 120) {
+      const oldest = routeExplanationCache.keys().next().value;
+      if (oldest) routeExplanationCache.delete(oldest);
+    }
+    routeExplanationCache.set(cacheKey, { value: built, cachedAt: Date.now() });
+    return built;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     logWarn('generateRouteExplanation', 'Gemini route explainer fell back to deterministic summary', {

@@ -80,8 +80,9 @@ export interface EvaluatedOsmRouteAttributes {
 const spatialBucketCache = new Map<string, { ways: OsmWayAttributeRecord[]; cachedAt: number }>();
 const inFlightRequests = new Map<string, Promise<OsmWayAttributeRecord[]>>();
 
-// Sequential Overpass scheduler state
+// Sequential Overpass scheduler + brief circuit breaker on 429/504 so vehicle switching stays fast
 let lastOverpassRequestMs = 0;
+let overpassCooldownUntilMs = 0;
 let overpassQueue: Promise<unknown> = Promise.resolve();
 
 /**
@@ -158,18 +159,21 @@ function scheduleOverpassQuery(
   }
 
   const runTask = async (): Promise<OsmWayAttributeRecord[]> => {
+    if (Date.now() < overpassCooldownUntilMs) {
+      return [];
+    }
     const waitMs = Math.max(0, MIN_OVERPASS_INTERVAL_MS - (Date.now() - lastOverpassRequestMs));
     if (waitMs > 0) {
       await sleep(waitMs);
     }
 
     const coordList = points.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(',');
-    const query = `[out:json][timeout:7];way(around:25,${coordList})[highway];out tags center 80;`;
+    const query = `[out:json][timeout:4];way(around:25,${coordList})[highway];out tags center 60;`;
 
     for (let attempt = 0; attempt < 2; attempt++) {
       lastOverpassRequestMs = Date.now();
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7500);
+      const timer = setTimeout(() => controller.abort(), 3500);
       try {
         const res = await fetch('https://overpass-api.de/api/interpreter', {
           method: 'POST',
@@ -183,13 +187,14 @@ function scheduleOverpassQuery(
 
         if (res.status === 429 || res.status === 504) {
           if (attempt === 0) {
-            logWarn('scheduleOverpassQuery', 'Overpass rate-limited; backing off before retry', {
+            logWarn('scheduleOverpassQuery', 'Overpass rate-limited; backing off briefly', {
               status: res.status,
-              backoffMs: 1600,
+              backoffMs: 900,
             });
-            await sleep(1600);
+            await sleep(900);
             continue;
           }
+          overpassCooldownUntilMs = Date.now() + 45_000;
           throw new Error(`Overpass HTTP ${res.status}`);
         }
 
