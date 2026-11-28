@@ -20,6 +20,9 @@ interface NavigationMapProps {
   routeResponse: NavigationRouteResponse | null;
   selectedRouteId: string | null;
   onSelectRoute: (routeId: string) => void;
+  pinDropMode?: boolean;
+  droppedPin?: { lat: number; lng: number; label?: string } | null;
+  onDropDestinationPin?: (coords: { lat: number; lng: number }) => void;
 }
 
 function escapeHtml(text: string): string {
@@ -39,10 +42,23 @@ export function NavigationMap({
   routeResponse,
   selectedRouteId,
   onSelectRoute,
+  pinDropMode = false,
+  droppedPin = null,
+  onDropDestinationPin,
 }: NavigationMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const overlayGroupRef = useRef<L.LayerGroup | null>(null);
+  const pinDropCallbackRef = useRef(onDropDestinationPin);
+  const pinDropModeRef = useRef(pinDropMode);
+
+  useEffect(() => {
+    pinDropCallbackRef.current = onDropDestinationPin;
+    pinDropModeRef.current = pinDropMode;
+    if (containerRef.current) {
+      containerRef.current.style.cursor = pinDropMode ? 'crosshair' : '';
+    }
+  }, [onDropDestinationPin, pinDropMode]);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -71,6 +87,15 @@ export function NavigationMap({
     mapRef.current = map;
     overlayGroupRef.current = group;
 
+    map.on('click', (ev: L.LeafletMouseEvent) => {
+      if (pinDropModeRef.current && pinDropCallbackRef.current) {
+        pinDropCallbackRef.current({
+          lat: Number(ev.latlng.lat.toFixed(6)),
+          lng: Number(ev.latlng.lng.toFixed(6)),
+        });
+      }
+    });
+
     return () => {
       map.remove();
       mapRef.current = null;
@@ -89,24 +114,28 @@ export function NavigationMap({
     group.clearLayers();
     const boundsPoints: L.LatLngExpression[] = [];
 
-    // 1. Base demonstration road network edges
-    for (const seg of segments) {
-      const latlngs = seg.geometry.map((p): [number, number] => [p.lat, p.lng]);
-      for (const pt of latlngs) boundsPoints.push(pt);
-      L.polyline(latlngs, {
-        color: seg.baselineVerified ? '#475569' : '#64748b',
-        weight: 3,
-        opacity: 0.45,
-        dashArray: seg.baselineVerified ? undefined : '4 6',
-      })
-        .bindPopup(
-          `<div style="font-size:12px;color:#0f172a;">
-            <strong>${escapeHtml(seg.name)}</strong><br/>
-            <span>${seg.distanceKm} km · ~${seg.baseDurationMin} min (demo)</span><br/>
-            <span>${seg.baselineVerified ? 'Baseline verified' : 'Unverified segment'}</span>
-          </div>`,
-        )
-        .addTo(group);
+    const isDemoGraph = routeResponse?.providerMode === 'demonstration_graph';
+
+    // 1. Base demonstration road network edges (ONLY shown in explicit demonstration_graph mode)
+    if (isDemoGraph) {
+      for (const seg of segments) {
+        const latlngs = seg.geometry.map((p): [number, number] => [p.lat, p.lng]);
+        for (const pt of latlngs) boundsPoints.push(pt);
+        L.polyline(latlngs, {
+          color: seg.baselineVerified ? '#475569' : '#64748b',
+          weight: 3,
+          opacity: 0.45,
+          dashArray: seg.baselineVerified ? undefined : '4 6',
+        })
+          .bindPopup(
+            `<div style="font-size:12px;color:#0f172a;">
+              <strong>${escapeHtml(seg.name)}</strong><br/>
+              <span>${seg.distanceKm} km · ~${seg.baseDurationMin} min (demo)</span><br/>
+              <span>${seg.baselineVerified ? 'Baseline verified' : 'Unverified segment'}</span>
+            </div>`,
+          )
+          .addTo(group);
+      }
     }
 
     // 2. Excluded routes (dashed crimson)
@@ -157,11 +186,12 @@ export function NavigationMap({
           .bindPopup(
             `<div style="font-size:12px;color:#0f172a;max-width:240px;">
               <strong>${isRecommended ? 'Recommended' : `Option #${route.rank}`}: ${escapeHtml(route.corridorName)}</strong><br/>
-              <span>${route.totalDistanceKm} km · ~${route.estimatedDurationMin} min (demo)</span><br/>
-              <span>Suitability: ${route.scoreBreakdown.suitabilityScore}/100 · Evidence: ${route.evidenceCoveragePercent}%</span>
+              <span>${route.totalDistanceKm} km · ~${route.estimatedDurationMin} min</span><br/>
+              <span>Heuristic Accessibility: ${route.scoreBreakdown.suitabilityScore}/100 · Evidence: ${route.evidenceCoveragePercent}%</span>
             </div>`,
           )
           .addTo(group);
+        for (const pt of latlngs) boundsPoints.push(pt);
         line.on('click', () => onSelectRoute(route.routeId));
       }
 
@@ -206,10 +236,18 @@ export function NavigationMap({
       }
     }
 
-    // 6. Landmark nodes (highlight Origin & Destination)
-    for (const node of nodes) {
+    // 6. Origin, Destination & Landmark nodes
+    const nodesToRender =
+      !isDemoGraph && routeResponse
+        ? [routeResponse.origin, routeResponse.destination]
+        : isDemoGraph
+          ? nodes
+          : [];
+
+    for (const node of nodesToRender) {
       const isOrigin = routeResponse?.origin.id === node.id;
       const isDest = routeResponse?.destination.id === node.id;
+      boundsPoints.push([node.coordinates.lat, node.coordinates.lng]);
       L.circleMarker([node.coordinates.lat, node.coordinates.lng], {
         radius: isOrigin || isDest ? 9 : 5,
         color: isOrigin ? '#2dd4bf' : isDest ? '#38bdf8' : '#cbd5e1',
@@ -227,10 +265,29 @@ export function NavigationMap({
         .addTo(group);
     }
 
+    // 7. User-dropped or confirmed destination pin (before route is computed)
+    if (droppedPin) {
+      boundsPoints.push([droppedPin.lat, droppedPin.lng]);
+      L.circleMarker([droppedPin.lat, droppedPin.lng], {
+        radius: 10,
+        color: '#fef08a',
+        weight: 3,
+        fillColor: '#0ea5e9',
+        fillOpacity: 0.95,
+      })
+        .bindPopup(
+          `<div style="font-size:12px;color:#0f172a;">
+            <strong>Confirmed Destination Pin</strong><br/>
+            <span>${escapeHtml(droppedPin.label ?? `${droppedPin.lat}, ${droppedPin.lng}`)}</span>
+          </div>`,
+        )
+        .addTo(group);
+    }
+
     if (boundsPoints.length > 0) {
       map.fitBounds(L.latLngBounds(boundsPoints), { padding: [28, 28], maxZoom: 15 });
     }
-  }, [nodes, segments, routeResponse, selectedRouteId, onSelectRoute]);
+  }, [nodes, segments, routeResponse, selectedRouteId, onSelectRoute, droppedPin]);
 
   return (
     <div className="relative rounded-xl border border-slate-700/60 bg-[#081423] overflow-hidden">
@@ -265,7 +322,11 @@ export function NavigationMap({
           </span>
         </div>
         <span className="text-slate-400 font-mono">
-          Leaflet + OSM · Demonstration Graph
+          {routeResponse?.providerMode === 'valhalla_osm'
+            ? `Valhalla OSM · ${routeResponse.routingProfileUsed ?? 'Vehicle Profile'}`
+            : routeResponse?.providerMode === 'osm_osrm'
+              ? 'OpenStreetMap · OSRM Fallback'
+              : 'Leaflet + OSM · Demonstration Graph'}
         </span>
       </div>
     </div>

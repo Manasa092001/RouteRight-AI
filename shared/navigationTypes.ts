@@ -13,7 +13,11 @@ import type {
   VehicleType,
 } from './roadTypes';
 
-export type RoutingProviderMode = 'demonstration_graph' | 'google_maps_routes';
+export type RoutingProviderMode =
+  | 'valhalla_osm'
+  | 'osm_osrm'
+  | 'demonstration_graph'
+  | 'google_maps_routes';
 
 export type EvidenceFreshness = 'fresh' | 'recent' | 'aging' | 'stale' | 'unverified';
 
@@ -137,6 +141,50 @@ export interface RouteScoreBreakdown {
   suitabilityScore: number; // 0 to 100 (higher is better)
 }
 
+export interface RouteTurnStep {
+  instruction: string;
+  roadName: string;
+  distanceKm: number;
+  durationMin: number;
+  maneuverType?: string;
+}
+
+export interface ExternalNavigationLinks {
+  openStreetMapUrl: string;
+  externalMapsHandoffUrl: string;
+  googleMapsWarning: string;
+}
+
+export interface PlaceCandidate {
+  id: string;
+  name: string;
+  displayName: string;
+  area: string;
+  coordinates: LatLngPoint;
+  provider: 'google_places' | 'photon_osm' | 'nominatim_osm' | 'coordinates' | 'google_maps_link';
+  matchQuality: 'exact' | 'partial' | 'area_fallback';
+  matchedQuery: string;
+  postalCode?: string;
+}
+
+export interface PlaceSearchResponse {
+  query: string;
+  normalizedQueriesTried: string[];
+  providerUsed: 'google_places' | 'osm_photon_nominatim' | 'coordinates';
+  candidates: PlaceCandidate[];
+  fallbackNotice?: string;
+}
+
+export interface ImportedMapLinkResponse {
+  originalUrl: string;
+  resolvedUrl: string;
+  extractionStatus: 'exact_coordinates' | 'place_candidates' | 'needs_pin_confirmation';
+  extractedPlaceName?: string;
+  extractedCoordinates?: LatLngPoint;
+  candidates: PlaceCandidate[];
+  message: string;
+}
+
 export interface CandidateRouteEvaluation {
   routeId: string;
   corridorName: string;
@@ -158,6 +206,20 @@ export interface CandidateRouteEvaluation {
   scoreBreakdown: RouteScoreBreakdown;
   preferredOverAlternativeSummary?: string;
   safetyWarnings: string[];
+  /** Clearly separated provenance lists */
+  verifiedRestrictions?: string[];
+  aiPredictions?: string[];
+  unknownConditions?: string[];
+  osmAttributesSummary?: {
+    waysInspected: number;
+    roadClasses: string[];
+    surfaces: string[];
+    recordedTagsFound: string[];
+    missingAttributes: string[];
+  };
+  routingProfileUsed?: string;
+  turnByTurnSteps?: RouteTurnStep[];
+  externalNavigationLinks?: ExternalNavigationLinks;
 }
 
 export interface LastMileAccessPoint {
@@ -217,6 +279,8 @@ export interface NavigationRouteResponse {
   userSuppliedStartCoords?: LatLngPoint;
   verificationRequired: boolean;
   verificationReason?: string;
+  providerLimitationsNote?: string;
+  routingProfileUsed?: string;
   recommendedRoute: CandidateRouteEvaluation | null;
   candidateRoutes: CandidateRouteEvaluation[];
   excludedRoutes: CandidateRouteEvaluation[];
@@ -239,6 +303,7 @@ export interface NavigationRouteResponse {
 
 export const NavigationRouteRequestSchema = z.object({
   vehicle: z.enum(['bike', 'auto', 'car', 'bus', 'truck', 'ambulance']),
+  routingMode: z.enum(['auto', 'real_world_osm', 'demonstration']).optional().default('auto'),
   originNodeId: z.string().trim().min(1).max(80).optional(),
   originText: z.string().trim().max(160).optional(),
   originCoordinates: z
@@ -248,7 +313,13 @@ export const NavigationRouteRequestSchema = z.object({
     })
     .optional(),
   destinationNodeId: z.string().trim().min(1).max(80).optional(),
-  destinationText: z.string().trim().max(160).optional(),
+  destinationText: z.string().trim().max(260).optional(),
+  destinationCoordinates: z
+    .object({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+    })
+    .optional(),
   includeGeminiExplanation: z.boolean().optional().default(true),
   language: z.string().trim().min(2).max(40).optional(),
 });

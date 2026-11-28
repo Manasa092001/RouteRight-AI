@@ -1,8 +1,8 @@
-# RouteRight AI
+# RouteRight AI 2.0
 
-**The right road for the right vehicle.**
+**The right road for the right vehicle — a Vehicle Accessibility Intelligence Layer for Navigation Platforms.**
 
-RouteRight AI is a full-stack multimodal web application that pairs the **Gemini Decisions API (`gemini-decision-1`)** with **Gemini 4 Neon (`gemini-4-neon`)** to analyse road photographs and assess practical accessibility for six explicitly defined motorized vehicle classes (**Motorcycle / Scooter**, **Auto-rickshaw**, **Car / SUV**, **Bus**, **Truck**, and **Ambulance**), while storing human field verification feedback separately from AI observations.
+RouteRight AI 2.0 is a standalone proof-of-concept full-stack web application that enhances existing navigation routes with vehicle-specific road accessibility intelligence. Rather than attempting to recreate Google Maps or requiring compulsory road photographs, users simply enter a starting location (or use current GPS), enter any destination, and pick one of six motorized vehicle classes (**Motorcycle / Scooter**, **Auto-rickshaw**, **Car / SUV**, **Bus**, **Truck**, **Ambulance**). RouteRight AI automatically retrieves real-world candidate routes from **OpenStreetMap (Nominatim + OSRM)**, evaluates vehicle-specific road suitability using road attributes, community Road Memory, **Gemini Decision 1 (`gemini-decision-1`)**, and **Gemini 4 Neon (`gemini-4-neon`)**, clearly separates **Verified Restrictions**, **AI Predictions**, and **Unknown Conditions**, and lets drivers begin turn-by-turn guidance or hand off to external maps. Road photograph scanning is available as an **optional community contribution** feature.
 
 ---
 
@@ -141,6 +141,24 @@ gcloud run deploy routeright-ai \
 docker build -t routeright-ai .
 docker run -p 3000:3000 -e GEMINI_API_KEY=your_key -e GEMINI_MODEL=gemini-4-neon routeright-ai
 ```
+
+---
+
+## Data Sources & Known Limitations
+
+### Actual Data Sources Used
+- **Vehicle-Specific Routing:** [Valhalla OpenStreetMap Router](https://valhalla1.openstreetmap.de) (`motorcycle`, `auto`, `bus`, `truck` costing profiles) with automatic fallback to [OSRM](https://router.project-osrm.org) when Valhalla is unavailable.
+- **Real-World Place Search:** [Photon (Komoot OSM)](https://photon.komoot.io) + [OpenStreetMap Nominatim](https://nominatim.openstreetmap.org) with address normalization and progressive query fallback (or official Google Places API when `GOOGLE_MAPS_API_KEY` is configured).
+- **Road Attributes:** [OpenStreetMap Overpass API](https://overpass-api.de) (`width`, `lanes`, `highway`, `surface`, `smoothness`, `oneway`, `motor_vehicle`, `motorcycle`, `hgv`, `bus`, `maxheight`, `maxwidth`, `maxweight`), protected by sequential rate-limited scheduling, request deduplication, shared spatial-tile caching, and exact road-segment verification.
+- **Map Rendering:** Leaflet + OpenStreetMap tiles (`© OpenStreetMap contributors`).
+- **Multimodal & Route AI:** Google Gemini API (`gemini-decision-1` + `gemini-4-neon`) via `@google/genai` (server-side only).
+
+### Transparent Limitations
+- **No Live Traffic Telemetry:** Travel times from Valhalla/OSRM are estimated free-flow durations, not live traffic-aware ETAs.
+- **Unverified / Missing OSM Attributes:** Many roads in OpenStreetMap lack explicit `width`, `maxheight`, or `maxweight` tags; RouteRight AI explicitly reports missing attributes as *Unknown / Unverified Conditions* rather than inferring exact meter dimensions from road classification alone.
+- **No Automated Street-View Scraping:** RouteRight AI never scrapes Google Maps or third-party street imagery. Visual road evidence comes solely from optional user-contributed photos or authorized URLs.
+- **Heuristic Accessibility Scores:** Displayed scores (`0–100`) are heuristic accessibility assessments, not validated safety probabilities.
+- **Real-World Emergency Mode Disabled:** Smart Emergency Corridor operates strictly in Simulated Demonstration Mode until official dispatch authority verification is integrated.
 
 ---
 

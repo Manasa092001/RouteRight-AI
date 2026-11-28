@@ -41,7 +41,7 @@ function readInitialUrlState(): {
   driverId: string;
 } {
   if (typeof window === 'undefined') {
-    return { tab: 'road-scan', emergencyView: 'operator', driverId: 'driver-ahead' };
+    return { tab: 'navigate', emergencyView: 'operator', driverId: 'driver-ahead' };
   }
   const params = new URLSearchParams(window.location.search);
   const rawTab = params.get('tab');
@@ -52,7 +52,7 @@ function readInitialUrlState(): {
     'report-road',
     'road-intelligence',
   ];
-  const tab: AppTab = validTabs.includes(rawTab as AppTab) ? (rawTab as AppTab) : 'road-scan';
+  const tab: AppTab = validTabs.includes(rawTab as AppTab) ? (rawTab as AppTab) : 'navigate';
   const emergencyView = params.get('view') === 'driver' ? 'driver' : 'operator';
   const driverId = params.get('driverId') || 'driver-ahead';
   return { tab, emergencyView, driverId };

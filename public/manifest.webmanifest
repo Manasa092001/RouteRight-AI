@@ -1,0 +1,25 @@
+{
+  "name": "RouteRight AI — Vehicle Accessibility Navigation",
+  "short_name": "RouteRight AI",
+  "description": "Vehicle Accessibility Intelligence Layer for Navigation Platforms",
+  "start_url": "/?tab=navigate",
+  "display": "standalone",
+  "background_color": "#07111E",
+  "theme_color": "#07111E",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "share_target": {
+    "action": "/?tab=navigate",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}

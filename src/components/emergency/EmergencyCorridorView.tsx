@@ -135,6 +135,7 @@ export function EmergencyCorridorView({
     let active = true;
     computeNavigationRoutes({
       vehicle: 'ambulance',
+      routingMode: 'demonstration',
       originNodeId: 'central-hub',
       destinationNodeId,
       includeGeminiExplanation: false,

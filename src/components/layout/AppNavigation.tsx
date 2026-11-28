@@ -42,8 +42,8 @@ export function AppNavigation({
     icon: typeof Compass;
   }> = [
     { id: 'navigate', label: translations.navNavigate, mobileLabel: translations.navNavigate, icon: Compass },
-    { id: 'road-scan', label: translations.navRoadScan, mobileLabel: translations.navRoadScan, icon: Camera },
     { id: 'emergency', label: translations.navEmergency, mobileLabel: 'Emergency', icon: Siren },
+    { id: 'road-scan', label: `${translations.navRoadScan} (Optional)`, mobileLabel: 'Photo', icon: Camera },
     { id: 'report-road', label: translations.navReportRoad, mobileLabel: 'Report', icon: FileWarning },
     { id: 'road-intelligence', label: translations.navIntelligence, mobileLabel: 'Intel', icon: Database },
   ];
@@ -55,7 +55,7 @@ export function AppNavigation({
           {/* Brand Wordmark */}
           <button
             type="button"
-            onClick={() => onSelectTab('road-scan')}
+            onClick={() => onSelectTab('navigate')}
             className="inline-flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:rounded-md"
           >
             <svg

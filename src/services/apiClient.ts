@@ -11,9 +11,12 @@ import type {
   ParticipatingDriver,
 } from '../../shared/emergencyTypes';
 import type {
+  ImportedMapLinkResponse,
+  LatLngPoint,
   NavigationNetworkResponse,
   NavigationRouteRequest,
   NavigationRouteResponse,
+  PlaceSearchResponse,
 } from '../../shared/navigationTypes';
 import type {
   AccessibilityStatus,
@@ -201,6 +204,34 @@ export async function computeNavigationRoutes(
     body: JSON.stringify(payload),
   });
   return parseJsonResponse<NavigationRouteResponse>(response);
+}
+
+/**
+ * Searches real-world places/addresses with normalization and progressive fallback.
+ */
+export async function searchNavigationPlaces(
+  query: string,
+  biasCoords?: LatLngPoint,
+): Promise<PlaceSearchResponse> {
+  const params = new URLSearchParams({ q: query });
+  if (biasCoords) {
+    params.set('lat', String(biasCoords.lat));
+    params.set('lng', String(biasCoords.lng));
+  }
+  const response = await fetch(`/api/navigation/places/search?${params.toString()}`);
+  return parseJsonResponse<PlaceSearchResponse>(response);
+}
+
+/**
+ * Imports a user-pasted Google Maps or OpenStreetMap shared link safely.
+ */
+export async function importSharedMapLinkApi(url: string): Promise<ImportedMapLinkResponse> {
+  const response = await fetch('/api/navigation/import-link', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
+  return parseJsonResponse<ImportedMapLinkResponse>(response);
 }
 
 /**

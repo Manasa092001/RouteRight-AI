@@ -1,7 +1,8 @@
-# RouteRight AI — System Design & Architecture
+# RouteRight AI 2.0 — System Design & Architecture
 
 **Tagline:** *The right road for the right vehicle.*  
-**Scope:** Phase 1 & Phase 2 — Dual-Stage Gemini Decisions API (`gemini-decision-1`) + Gemini 4 Neon (`gemini-4-neon`) Multimodal Road Intelligence, 3-Dimension Vehicle Accessibility, Explainable AI Decision Trace, Intelligent Road Memory, and Phase 3 Navigation Readiness.
+**Positioning:** Standalone proof-of-concept **Vehicle Accessibility Intelligence Layer** designed to enhance existing navigation platforms (currently powered by authorized **OpenStreetMap Nominatim + OSRM** candidate routing when Google Maps Platform API keys are unavailable, with zero scraping and no fabricated integration claims).  
+**Scope:** Real-World Vehicle-Aware Navigation (primary workflow), Smart Emergency Corridor with Real-Time SSE Multilingual Notifications, User-Defined Default Language (18+ Indian & International languages + RTL), Optional Community Road Photo Analysis (`gemini-decision-1` + `gemini-4-neon`), and Separated AI vs. Human Road Memory.
 
 ---
 
@@ -163,3 +164,11 @@ Express Server (server.ts — Port 3000 / Cloud Run PORT)
 ### 8.3 Personalized Multilingual Intelligence (`shared/i18nCatalog.ts` + `server/services/i18nService.ts`)
 - **No Hardcoded English Default:** First-launch searchable Language Selection screen (`LanguageSelectionModal.tsx`) lets users pick from 18 Indian and international languages (Unicode regional scripts + RTL support for Arabic & Urdu) or request additional languages, persisting their preference in `localStorage` and exposing Settings in the top bar.
 - **Independent Driver Alert Localization:** Urgent emergency corridor notifications render instantaneously from validated cached safety translation packs in each driver's own preferred language (independent of the ambulance operator's language). Non-urgent dynamic explanations use Gemini 4 Neon (`language` parameter + `/api/emergency/i18n/translate`), while unsupported languages/voices show a transparent fallback notice without overwriting the user's saved preference.
+
+---
+
+## 9. Final Reliability Optimization — Data Sources, Overpass Caching & Accuracy Disclosures
+
+- **Valhalla Vehicle-Specific Routing (`server/services/valhallaRoutingProvider.ts`):** Uses genuine `motorcycle`, `auto`, `bus`, and `truck` costing profiles with vehicle-isolated + evidence-versioned cache keys (`buildVehicleRouteCacheKey`), falling back cleanly to OSRM only if Valhalla is unavailable.
+- **Provider-Compliant Overpass Pipeline (`server/services/overpassAttributeService.ts`):** Batches uncached sample points across candidate routes into a single sequential rate-limited Overpass request (`1.2 s` pacing, in-flight deduplication, `429`/`504` retry backoff), reuses a shared ~110 m spatial-tile cache across vehicle switches, and verifies exact street-name/ref or `<= 25 m` drivable-way identity before applying restrictive tags.
+- **Heuristic Accessibility & Honest Limitations:** All route scores are explicitly labelled as **Heuristic Accessibility** assessments (never validated safety probabilities); missing OSM attributes, lack of live traffic, lack of automated street-view imagery, and single-route provider responses are disclosed directly to the user.
