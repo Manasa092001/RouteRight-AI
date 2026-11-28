@@ -15,7 +15,19 @@ export type EmergencyJourneyStatus = 'active' | 'ended';
 
 export type DriverDirection = 'forward' | 'reverse';
 
+export type EmergencyAlertStage = 'advance' | 'proximity' | 'cleared';
+
+export interface CorridorStageThresholds {
+  /** Configurable demo threshold (NOT a validated emergency standard) */
+  advanceWarningKm: number;
+  /** Configurable demo threshold (NOT a validated emergency standard) */
+  proximityWarningKm: number;
+  disclaimer: string;
+}
+
 export type DriverTargetReason =
+  | 'alerted_advance'
+  | 'alerted_proximity'
   | 'alerted_ahead'
   | 'behind_ambulance'
   | 'unrelated_road'
@@ -45,6 +57,8 @@ export interface EmergencyNotificationPayload {
   driverId: string;
   isSimulatedDemo: true;
   status: 'active' | 'expired' | 'cancelled';
+  stage: EmergencyAlertStage;
+  stageLabel: string;
   reason?: string;
   segmentId: string;
   segmentName: string;
@@ -76,6 +90,7 @@ export interface DriverTargetEvaluation {
   direction: DriverDirection;
   coordinates: LatLngPoint;
   shouldAlert: boolean;
+  alertStage: EmergencyAlertStage;
   reason: DriverTargetReason;
   distanceAheadKm: number | null;
   etaSeconds: number | null;
@@ -109,6 +124,7 @@ export interface ActiveEmergencyJourney {
 
 export interface EmergencyCorridorSnapshot {
   realEmergencyDisabledNotice: string;
+  stageThresholds: CorridorStageThresholds;
   activeJourney: ActiveEmergencyJourney | null;
   drivers: ParticipatingDriver[];
   targetEvaluations: DriverTargetEvaluation[];
@@ -131,14 +147,21 @@ export const OperatorAuthorizeRequestSchema = z.object({
 
 export const ActivateJourneyRequestSchema = z.object({
   mode: z.enum(['demonstration', 'live_emergency']).default('demonstration'),
+  corridorPreset: z.enum(['default_metro', 'bengaluru_banashankari']).optional().default('default_metro'),
   originNodeId: z.string().trim().min(1).max(80).default('central-hub'),
-  destinationNodeId: z.string().trim().min(1).max(80),
+  destinationNodeId: z.string().trim().min(1).max(80).default('district-hospital'),
   routeId: z.string().trim().min(1).max(120).optional(),
   operatorName: z.string().trim().min(2).max(60).optional(),
+  advanceWarningKm: z.number().min(0.5).max(5.0).optional(),
+  proximityWarningKm: z.number().min(0.1).max(1.5).optional(),
 });
 
 export const AdvanceJourneyRequestSchema = z.object({
   stepKm: z.number().min(0.1).max(2.0).default(0.45),
+});
+
+export const SetJourneyProgressRequestSchema = z.object({
+  distanceKm: z.number().min(0).max(50),
 });
 
 export const SwitchJourneyRouteRequestSchema = z.object({

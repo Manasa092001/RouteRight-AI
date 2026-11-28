@@ -40,21 +40,33 @@ export function renderEmergencyNotificationForLanguage(params: {
   distanceAheadKm: number;
   etaSeconds: number;
   segmentName: string;
+  stage?: 'advance' | 'proximity';
 }): LocalizedEmergencyMessage {
   const resolved: ResolvedLanguagePack = resolveLanguagePack(params.languageCode);
   const { pack } = resolved;
-  const distText = `${params.distanceAheadKm.toFixed(2)} km`;
+  const isProximity = params.stage === 'proximity';
+  const distText =
+    params.distanceAheadKm < 1
+      ? `${Math.round(params.distanceAheadKm * 1000)} m`
+      : `${params.distanceAheadKm.toFixed(2)} km`;
   const etaMinutes = Math.max(1, Math.round(params.etaSeconds / 60));
   const etaText = params.etaSeconds < 90 ? `${Math.max(10, Math.round(params.etaSeconds))} s` : `~${etaMinutes} min`;
 
-  const spokenAnnouncement = `${pack.emergencyHeadline}. ${pack.emergencyDistanceLabel}: ${distText}. ${pack.emergencyEtaLabel}: ${etaText}. ${pack.emergencyGiveWayInstruction}`;
+  const headline =
+    isProximity && pack.emergencyProximityHeadline
+      ? pack.emergencyProximityHeadline
+      : isProximity
+        ? `⚠️ ${pack.emergencyHeadline} (${distText})`
+        : pack.emergencyHeadline;
+
+  const spokenAnnouncement = `${headline}. ${pack.emergencyDistanceLabel}: ${distText}. ${pack.emergencyEtaLabel}: ${etaText}. ${pack.emergencyGiveWayInstruction}`;
 
   return {
     requestedLanguage: resolved.requestedCode || 'en',
     resolvedLanguage: resolved.resolvedCode,
     dir: resolved.dir,
     speechLocale: resolved.speechLocale,
-    headline: pack.emergencyHeadline,
+    headline,
     giveWayInstruction: pack.emergencyGiveWayInstruction,
     safetyDisclaimer: pack.emergencySafetyDisclaimer,
     distanceLabel: `${pack.emergencyDistanceLabel}: ${distText}`,

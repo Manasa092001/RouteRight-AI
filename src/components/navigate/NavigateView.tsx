@@ -57,6 +57,7 @@ import {
   searchNavigationPlaces,
 } from '../../services/apiClient';
 import { VehicleIcon } from '../common/VehicleIcon';
+import { NavigateAmbulanceCorridorPanel } from '../emergency/NavigateAmbulanceCorridorPanel';
 import { NavigationMap } from './NavigationMap';
 
 interface NavigateViewProps {
@@ -872,12 +873,17 @@ export function NavigateView({
           </div>
 
           {selectedVehicle === 'ambulance' && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/[0.08] p-3 text-[11px] text-amber-200">
-              <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                RouteRight AI never guarantees emergency clearance. Confirm live dispatch and
-                traffic before departing.
-              </span>
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/[0.08] p-3 text-[11px] text-amber-200">
+                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  RouteRight AI never guarantees emergency clearance. Confirm live dispatch and
+                  traffic before departing.
+                </span>
+              </div>
+              <NavigateAmbulanceCorridorPanel
+                confirmedRouteLabel={selectedRoute?.corridorName}
+              />
             </div>
           )}
 

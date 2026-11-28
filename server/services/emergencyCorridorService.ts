@@ -12,8 +12,10 @@ import crypto from 'node:crypto';
 import type { Response } from 'express';
 import type {
   ActiveEmergencyJourney,
+  CorridorStageThresholds,
   DriverDirection,
   DriverTargetEvaluation,
+  EmergencyAlertStage,
   EmergencyCorridorSnapshot,
   EmergencyNotificationPayload,
   EmergencySseEvent,
@@ -29,11 +31,200 @@ import { computeVehicleAwareRoutes } from './vehicleRoutingEngine';
 export const REAL_EMERGENCY_DISABLED_NOTICE =
   'Real-world emergency activation is disabled until official dispatch authority verification is integrated. All journeys in this workspace run in clearly labelled Demonstration Mode.';
 
-const LOOKAHEAD_CORRIDOR_KM = 3.2;
+const DEFAULT_METRO_ADVANCE_KM = 3.2;
+const DEFAULT_BENGALURU_ADVANCE_KM = 2.0;
+const DEFAULT_PROXIMITY_KM = 0.3;
+const STAGE_THRESHOLD_DISCLAIMER =
+  'Configurable demonstration thresholds (example: 2.0 km advance warning, 300 m proximity alert). Not a validated emergency response standard.';
 const AMBULANCE_DEMO_SPEED_KMH = 42; // Demonstration estimate only
 const STALE_LOCATION_TTL_MS = 120_000; // 2 minutes
 const ALERT_TTL_MS = 45_000;
 const MIN_ALERT_RATE_LIMIT_MS = 4_000;
+
+interface BengaluruSimSegment {
+  id: string;
+  name: string;
+  distanceKm: number;
+  estimatedMinutes: number;
+  geometry: LatLngPoint[];
+}
+
+const BENGALURU_CORRIDOR_SEGMENTS: readonly BengaluruSimSegment[] = [
+  {
+    id: 'blr-seg-banashankari',
+    name: 'Kanakapura Main Road (Banashankari TTMC → Sangam Circle)',
+    distanceKm: 1.8,
+    estimatedMinutes: 4.5,
+    geometry: [
+      { lat: 12.9154, lng: 77.5736 },
+      { lat: 12.9201, lng: 77.5772 },
+      { lat: 12.9248, lng: 77.5805 },
+    ],
+  },
+  {
+    id: 'blr-seg-jayanagar',
+    name: 'Jayanagar 4th Block Arterial (Sangam Circle → 11th Main)',
+    distanceKm: 1.8,
+    estimatedMinutes: 4.5,
+    geometry: [
+      { lat: 12.9248, lng: 77.5805 },
+      { lat: 12.9279, lng: 77.5852 },
+      { lat: 12.9296, lng: 77.5904 },
+    ],
+  },
+  {
+    id: 'blr-seg-jayadeva',
+    name: 'Bannerghatta Main Road Approach (Jayanagar → Sri Jayadeva Hospital)',
+    distanceKm: 1.8,
+    estimatedMinutes: 4.5,
+    geometry: [
+      { lat: 12.9296, lng: 77.5904 },
+      { lat: 12.9241, lng: 77.5956 },
+      { lat: 12.9186, lng: 77.5999 },
+    ],
+  },
+  {
+    id: 'blr-seg-parallel',
+    name: 'JP Nagar 24th Main Parallel Road (Unrelated Corridor)',
+    distanceKm: 1.6,
+    estimatedMinutes: 4.0,
+    geometry: [
+      { lat: 12.9095, lng: 77.5825 },
+      { lat: 12.9095, lng: 77.5935 },
+    ],
+  },
+  {
+    id: 'blr-seg-orr-bypass',
+    name: 'Outer Ring Road Bypass (Banashankari → Jayadeva Flyover)',
+    distanceKm: 5.9,
+    estimatedMinutes: 14.0,
+    geometry: [
+      { lat: 12.9154, lng: 77.5736 },
+      { lat: 12.9122, lng: 77.5845 },
+      { lat: 12.9145, lng: 77.5948 },
+      { lat: 12.9186, lng: 77.5999 },
+    ],
+  },
+];
+
+function buildBengaluruRoutes(): {
+  primary: CandidateRouteEvaluation;
+  alternative: CandidateRouteEvaluation;
+} {
+  const makeSegEval = (
+    seg: BengaluruSimSegment,
+    fromNodeId: string,
+    toNodeId: string,
+  ): CandidateRouteEvaluation['segments'][number] => ({
+    segmentId: seg.id,
+    segmentName: seg.name,
+    fromNodeId,
+    toNodeId,
+    roadClass: 'arterial',
+    distanceKm: seg.distanceKm,
+    durationMin: seg.estimatedMinutes,
+    geometry: seg.geometry,
+    physicalStatus: 'green',
+    legalStatus: 'green',
+    operationalStatus: 'green',
+    effectiveStatus: 'green',
+    excludedForVehicle: false,
+    evidenceFreshness: 'fresh',
+    isVerified: true,
+    matchedEvidence: [],
+    bottlenecks: [],
+    penaltyScore: 0,
+  });
+
+  const primarySegs = [
+    makeSegEval(BENGALURU_CORRIDOR_SEGMENTS[0], 'banashankari-ttmc', 'sangam-circle'),
+    makeSegEval(BENGALURU_CORRIDOR_SEGMENTS[1], 'sangam-circle', 'jayanagar-4th-block'),
+    makeSegEval(BENGALURU_CORRIDOR_SEGMENTS[2], 'jayanagar-4th-block', 'sri-jayadeva-hospital'),
+  ];
+  const bypassSeg = makeSegEval(
+    BENGALURU_CORRIDOR_SEGMENTS[4],
+    'banashankari-ttmc',
+    'sri-jayadeva-hospital',
+  );
+
+  const primary: CandidateRouteEvaluation = {
+    routeId: 'blr-banashankari-jayanagar-jayadeva',
+    corridorName: 'Simulated Bengaluru Corridor — Banashankari → Jayanagar → Sri Jayadeva Hospital',
+    rank: 1,
+    isRecommended: true,
+    accessibilityStatus: 'green',
+    classificationReason:
+      'Simulated multi-lane Bengaluru arterial corridor for predictive emergency notification demonstration.',
+    supportingEvidence: [
+      'Simulated Bengaluru emergency corridor arterial (Banashankari → Jayanagar → Sri Jayadeva Hospital).',
+    ],
+    status: 'recommended',
+    mapColor: 'green',
+    excluded: false,
+    exclusionReasons: [],
+    nodeIds: ['banashankari-ttmc', 'sangam-circle', 'jayanagar-4th-block', 'sri-jayadeva-hospital'],
+    nodeNames: ['Banashankari TTMC', 'Sangam Circle', 'Jayanagar 4th Block', 'Sri Jayadeva Hospital'],
+    segments: primarySegs,
+    geometry: primarySegs.flatMap((s) => s.geometry),
+    totalDistanceKm: 5.4,
+    estimatedDurationMin: 13.5,
+    evidenceCoveragePercent: 100,
+    verifiedSegmentCount: 3,
+    unverifiedSegmentCount: 0,
+    unverifiedSegments: [],
+    bottlenecks: [],
+    scoreBreakdown: {
+      baseTravelCost: 13.5,
+      physicalPenalty: 0,
+      legalPenalty: 0,
+      operationalHazardPenalty: 0,
+      freshnessPenalty: 0,
+      uncertaintyPenalty: 0,
+      totalCompositeCost: 13.5,
+      suitabilityScore: 92,
+    },
+    safetyWarnings: [MANDATORY_AMBULANCE_NOTICE],
+  };
+
+  const alternative: CandidateRouteEvaluation = {
+    routeId: 'blr-orr-jayadeva-bypass',
+    corridorName: 'Simulated Alternative — Outer Ring Road → Jayadeva Bypass',
+    rank: 2,
+    isRecommended: false,
+    accessibilityStatus: 'green',
+    classificationReason:
+      'Alternative simulated bypass corridor to demonstrate dynamic route-switch alert recalculation.',
+    supportingEvidence: ['Alternative simulated bypass corridor for route-switch testing.'],
+    status: 'alternative',
+    mapColor: 'green',
+    excluded: false,
+    exclusionReasons: [],
+    nodeIds: ['banashankari-ttmc', 'sri-jayadeva-hospital'],
+    nodeNames: ['Banashankari TTMC', 'Sri Jayadeva Hospital'],
+    segments: [bypassSeg],
+    geometry: bypassSeg.geometry,
+    totalDistanceKm: 5.9,
+    estimatedDurationMin: 14.0,
+    evidenceCoveragePercent: 100,
+    verifiedSegmentCount: 1,
+    unverifiedSegmentCount: 0,
+    unverifiedSegments: [],
+    bottlenecks: [],
+    scoreBreakdown: {
+      baseTravelCost: 14.0,
+      physicalPenalty: 0,
+      legalPenalty: 0,
+      operationalHazardPenalty: 0,
+      freshnessPenalty: 0,
+      uncertaintyPenalty: 0,
+      totalCompositeCost: 14.0,
+      suitabilityScore: 88,
+    },
+    safetyWarnings: [MANDATORY_AMBULANCE_NOTICE],
+  };
+
+  return { primary, alternative };
+}
 
 interface SseSubscriber {
   id: string;
@@ -46,6 +237,7 @@ interface DriverAlertRecord {
   alert: EmergencyNotificationPayload;
   sentAtMs: number;
   lastDistanceBucket: number;
+  lastStage: EmergencyAlertStage;
 }
 
 export class EmergencyCorridorError extends Error {
@@ -88,7 +280,9 @@ function getSegmentCoordinates(segmentId: string, progress: number): {
   segmentName: string;
   coordinates: LatLngPoint;
 } {
-  const seg = DEMO_ROAD_SEGMENTS.find((s) => s.id === segmentId);
+  const seg =
+    DEMO_ROAD_SEGMENTS.find((s) => s.id === segmentId) ??
+    BENGALURU_CORRIDOR_SEGMENTS.find((s) => s.id === segmentId);
   if (!seg) {
     return { segmentName: segmentId, coordinates: { lat: 12.9716, lng: 77.5946 } };
   }
@@ -101,12 +295,86 @@ function getSegmentCoordinates(segmentId: string, progress: number): {
 export class EmergencyCorridorService {
   private readonly authorizedDemoTokens = new Map<string, { operatorName: string; issuedAt: number }>();
   private activeJourney: ActiveEmergencyJourney | null = null;
+  private activePreset: 'default_metro' | 'bengaluru_banashankari' = 'default_metro';
+  private advanceWarningKm: number = DEFAULT_METRO_ADVANCE_KM;
+  private proximityWarningKm: number = DEFAULT_PROXIMITY_KM;
   private readonly drivers = new Map<string, ParticipatingDriver>();
   private readonly activeAlerts = new Map<string, DriverAlertRecord>();
   private readonly subscribers = new Map<string, SseSubscriber>();
 
   constructor() {
     this.seedDefaultDemoDrivers();
+  }
+
+  /**
+   * Seeds 4 clearly labelled simulated Bengaluru demonstration drivers along the
+   * Banashankari TTMC -> Jayanagar 4th Block -> Sri Jayadeva Hospital corridor:
+   *  1. blr-driver-jayanagar (1.53 km, Hindi) -> starts in Stage 1 Advance (<=2 km), upgrades to Stage 2 Proximity (<=300 m)
+   *  2. blr-driver-jayadeva (4.05 km, Kannada) -> initially beyond lookahead, dynamically alerted as ambulance advances
+   *  3. blr-driver-parallel (JP Nagar parallel road, Tamil) -> excluded (unrelated road)
+   *  4. blr-driver-behind (0.09 km, Arabic RTL) -> excluded (behind ambulance)
+   */
+  public seedBengaluruDemoDrivers(nowMs: number = Date.now()): void {
+    this.drivers.clear();
+    const nowIso = new Date(nowMs).toISOString();
+    const blrDrivers: Array<{
+      driverId: string;
+      label: string;
+      segmentId: string;
+      segmentProgress: number;
+      direction: DriverDirection;
+      preferredLanguage: string;
+    }> = [
+      {
+        driverId: 'blr-driver-jayanagar',
+        label: 'Driver 1 — Jayanagar Ahead (Hindi)',
+        segmentId: 'blr-seg-banashankari',
+        segmentProgress: 0.85,
+        direction: 'forward',
+        preferredLanguage: 'hi',
+      },
+      {
+        driverId: 'blr-driver-jayadeva',
+        label: 'Driver 2 — Jayadeva Approach (Kannada)',
+        segmentId: 'blr-seg-jayadeva',
+        segmentProgress: 0.25,
+        direction: 'forward',
+        preferredLanguage: 'kn',
+      },
+      {
+        driverId: 'blr-driver-parallel',
+        label: 'Driver 3 — JP Nagar Parallel Road (Tamil)',
+        segmentId: 'blr-seg-parallel',
+        segmentProgress: 0.5,
+        direction: 'forward',
+        preferredLanguage: 'ta',
+      },
+      {
+        driverId: 'blr-driver-behind',
+        label: 'Driver 4 — Banashankari Behind (Arabic RTL)',
+        segmentId: 'blr-seg-banashankari',
+        segmentProgress: 0.05,
+        direction: 'forward',
+        preferredLanguage: 'ar',
+      },
+    ];
+
+    for (const d of blrDrivers) {
+      const { segmentName, coordinates } = getSegmentCoordinates(d.segmentId, d.segmentProgress);
+      this.drivers.set(d.driverId, {
+        driverId: d.driverId,
+        label: d.label,
+        segmentId: d.segmentId,
+        segmentName,
+        segmentProgress: d.segmentProgress,
+        direction: d.direction,
+        preferredLanguage: d.preferredLanguage,
+        isSimulated: true,
+        locationConsent: true,
+        coordinates,
+        lastUpdatedAt: nowIso,
+      });
+    }
   }
 
   /**
@@ -268,9 +536,12 @@ export class EmergencyCorridorService {
     params: {
       operatorToken?: string;
       mode: 'demonstration' | 'live_emergency';
+      corridorPreset?: 'default_metro' | 'bengaluru_banashankari';
       originNodeId: string;
       destinationNodeId: string;
       routeId?: string;
+      advanceWarningKm?: number;
+      proximityWarningKm?: number;
     },
     nowMs: number = Date.now(),
   ): EmergencyCorridorSnapshot {
@@ -282,6 +553,63 @@ export class EmergencyCorridorService {
       );
     }
     const auth = this.assertAuthorizedOperator(params.operatorToken);
+    const preset = params.corridorPreset ?? 'default_metro';
+    this.activePreset = preset;
+
+    if (preset === 'bengaluru_banashankari') {
+      this.advanceWarningKm = params.advanceWarningKm ?? DEFAULT_BENGALURU_ADVANCE_KM;
+      this.proximityWarningKm = Math.min(
+        this.advanceWarningKm * 0.5,
+        params.proximityWarningKm ?? DEFAULT_PROXIMITY_KM,
+      );
+      this.seedBengaluruDemoDrivers(nowMs);
+      const { primary, alternative } = buildBengaluruRoutes();
+      const allBlrRoutes = [primary, alternative];
+      const confirmedRoute =
+        (params.routeId ? allBlrRoutes.find((r) => r.routeId === params.routeId) : undefined) ??
+        primary;
+
+      const initialDistKm = 0.3;
+      const position = this.computePositionAlongRoute(confirmedRoute, initialDistKm);
+      const nowIso = new Date(nowMs).toISOString();
+
+      this.activeJourney = {
+        journeyId: `demo-emg-blr-${crypto.randomUUID().slice(0, 8)}`,
+        mode: 'demonstration',
+        status: 'active',
+        operatorLabel: auth.operatorName,
+        originNodeId: 'banashankari-ttmc',
+        destinationNodeId: 'sri-jayadeva-hospital',
+        destinationName: 'Sri Jayadeva Hospital (Simulated Bengaluru Corridor)',
+        confirmedRoute,
+        alternativeRoutes: allBlrRoutes.filter((r) => r.routeId !== confirmedRoute.routeId),
+        ambulanceDistanceKm: initialDistKm,
+        progressFraction: Number((initialDistKm / Math.max(0.1, confirmedRoute.totalDistanceKm)).toFixed(3)),
+        currentSegmentId: position.segmentId,
+        currentSegmentName: position.segmentName,
+        ambulanceCoordinates: position.coordinates,
+        alertCorridorGeometry: position.corridorGeometry,
+        alertedDriverCount: 0,
+        startedAt: nowIso,
+        updatedAt: nowIso,
+        safetyNotice: MANDATORY_AMBULANCE_NOTICE,
+      };
+
+      this.activeAlerts.clear();
+      return this.evaluateAndDispatch(nowMs, true);
+    }
+
+    // Default metro demonstration graph (preserves all existing Phase 4 tests)
+    this.advanceWarningKm = params.advanceWarningKm ?? DEFAULT_METRO_ADVANCE_KM;
+    this.proximityWarningKm = Math.min(
+      this.advanceWarningKm * 0.5,
+      params.proximityWarningKm ?? DEFAULT_PROXIMITY_KM,
+    );
+    // Ensure default metro drivers exist if switching back from Bengaluru preset
+    if (!this.drivers.has('driver-ahead')) {
+      this.drivers.clear();
+      this.seedDefaultDemoDrivers(nowMs);
+    }
 
     const originNode = DEMO_ROAD_NODES.find((n) => n.id === params.originNodeId);
     const destNode = DEMO_ROAD_NODES.find((n) => n.id === params.destinationNodeId);
@@ -351,6 +679,44 @@ export class EmergencyCorridorService {
 
     this.activeAlerts.clear();
     return this.evaluateAndDispatch(nowMs, true);
+  }
+
+  /**
+   * Sets the simulated ambulance's exact cumulative distance along the confirmed route
+   * (used by the interactive progress slider).
+   */
+  public setAmbulanceProgressKm(
+    params: { operatorToken?: string; journeyId: string; distanceKm: number },
+    nowMs: number = Date.now(),
+  ): EmergencyCorridorSnapshot {
+    this.assertAuthorizedOperator(params.operatorToken);
+    if (!this.activeJourney || this.activeJourney.journeyId !== params.journeyId) {
+      throw new EmergencyCorridorError('Active demonstration journey not found.', 404, 'JOURNEY_NOT_FOUND');
+    }
+
+    const route = this.activeJourney.confirmedRoute;
+    const clampedDist = Math.max(
+      0,
+      Math.min(route.totalDistanceKm, Number(params.distanceKm.toFixed(2))),
+    );
+
+    const pos = this.computePositionAlongRoute(route, clampedDist);
+    this.activeJourney = {
+      ...this.activeJourney,
+      ambulanceDistanceKm: clampedDist,
+      progressFraction: Number((clampedDist / Math.max(0.1, route.totalDistanceKm)).toFixed(3)),
+      currentSegmentId: pos.segmentId,
+      currentSegmentName: pos.segmentName,
+      ambulanceCoordinates: pos.coordinates,
+      alertCorridorGeometry: pos.corridorGeometry,
+      updatedAt: new Date(nowMs).toISOString(),
+    };
+
+    if (clampedDist >= route.totalDistanceKm) {
+      return this.endJourney({ operatorToken: params.operatorToken, journeyId: params.journeyId }, nowMs);
+    }
+
+    return this.evaluateAndDispatch(nowMs, false);
   }
 
   /**
@@ -454,6 +820,8 @@ export class EmergencyCorridorService {
       const cancelled: EmergencyNotificationPayload = {
         ...record.alert,
         status: 'cancelled',
+        stage: 'cleared',
+        stageLabel: 'Stage 3 — Cleared',
         reason: 'Emergency journey ended by operator.',
         expiresAt: nowIso,
       };
@@ -505,9 +873,9 @@ export class EmergencyCorridorService {
     const currentSeg = route.segments[currentSegIndex];
     const coordinates = interpolatePolyline(currentSeg.geometry, localFraction);
 
-    // Build forward corridor geometry from ambulance position up to LOOKAHEAD_CORRIDOR_KM
+    // Build forward corridor geometry from ambulance position up to this.advanceWarningKm
     const corridorGeometry: LatLngPoint[] = [coordinates];
-    let corridorBudget = LOOKAHEAD_CORRIDOR_KM;
+    let corridorBudget = this.advanceWarningKm;
 
     for (let i = currentSegIndex; i < route.segments.length && corridorBudget > 0; i++) {
       const seg = route.segments[i];
@@ -572,7 +940,7 @@ export class EmergencyCorridorService {
           distanceAheadKm = Number((driverCumulativeKm - journey.ambulanceDistanceKm).toFixed(2));
           if (distanceAheadKm <= 0) {
             clearReason = 'Ambulance has already passed this driver.';
-          } else if (distanceAheadKm > LOOKAHEAD_CORRIDOR_KM) {
+          } else if (distanceAheadKm > this.advanceWarningKm) {
             clearReason = 'Driver is beyond the advance notification corridor.';
           } else {
             shouldAlert = true;
@@ -584,14 +952,23 @@ export class EmergencyCorridorService {
 
       if (shouldAlert && isActive) {
         alertedCount += 1;
+        const stage: EmergencyAlertStage =
+          distanceAheadKm <= this.proximityWarningKm ? 'proximity' : 'advance';
+        const stageLabel =
+          stage === 'proximity'
+            ? `Stage 2 — Proximity Alert (≤ ${Math.round(this.proximityWarningKm * 1000)} m)`
+            : `Stage 1 — Advance Warning (≤ ${this.advanceWarningKm.toFixed(1)} km)`;
+
         const etaSeconds = Math.max(
-          15,
+          10,
           Math.round((distanceAheadKm / AMBULANCE_DEMO_SPEED_KMH) * 3600),
         );
         const distanceBucket = Math.round(distanceAheadKm * 4); // 0.25 km buckets
+        const stageChanged = !existingRecord || existingRecord.lastStage !== stage;
 
         const shouldThrottle =
           !forceDispatchOnChange &&
+          !stageChanged &&
           existingRecord &&
           existingRecord.alert.journeyId === journey.journeyId &&
           existingRecord.alert.requestedLanguage === driver.preferredLanguage &&
@@ -604,14 +981,17 @@ export class EmergencyCorridorService {
             distanceAheadKm,
             etaSeconds,
             segmentName: driver.segmentName,
+            stage,
           });
 
           const alert: EmergencyNotificationPayload = {
-            alertId: `alert-${journey.journeyId}-${driver.driverId}-${nowMs}`,
+            alertId: `alert-${journey.journeyId}-${driver.driverId}-${stage}-${nowMs}`,
             journeyId: journey.journeyId,
             driverId: driver.driverId,
             isSimulatedDemo: true,
             status: 'active',
+            stage,
+            stageLabel,
             segmentId: driver.segmentId,
             segmentName: driver.segmentName,
             distanceAheadKm,
@@ -625,6 +1005,7 @@ export class EmergencyCorridorService {
             alert,
             sentAtMs: nowMs,
             lastDistanceBucket: distanceBucket,
+            lastStage: stage,
           });
 
           this.broadcastEvent({
@@ -635,10 +1016,12 @@ export class EmergencyCorridorService {
           });
         }
       } else if (existingRecord) {
-        // Expire / cancel previously sent alert cleanly
+        // Expire / cancel previously sent alert cleanly (Stage 3 — Cleared)
         const expired: EmergencyNotificationPayload = {
           ...existingRecord.alert,
           status: 'expired',
+          stage: 'cleared',
+          stageLabel: 'Stage 3 — Cleared',
           reason: clearReason,
           expiresAt: nowIso,
         };
@@ -694,6 +1077,7 @@ export class EmergencyCorridorService {
       const activeRecord = this.activeAlerts.get(driver.driverId);
 
       let reason: DriverTargetEvaluation['reason'] = 'no_active_journey';
+      let alertStage: EmergencyAlertStage = 'cleared';
       let shouldAlert = false;
       let distanceAheadKm: number | null = null;
       let etaSeconds: number | null = null;
@@ -712,14 +1096,20 @@ export class EmergencyCorridorService {
             const delta = Number((driverDist - journey.ambulanceDistanceKm).toFixed(2));
             if (delta <= 0) {
               reason = 'behind_ambulance';
-            } else if (delta > LOOKAHEAD_CORRIDOR_KM) {
+            } else if (delta > this.advanceWarningKm) {
               reason = 'beyond_lookahead';
               distanceAheadKm = delta;
             } else {
-              reason = 'alerted_ahead';
+              alertStage = delta <= this.proximityWarningKm ? 'proximity' : 'advance';
+              reason =
+                alertStage === 'proximity'
+                  ? 'alerted_proximity'
+                  : this.activePreset === 'default_metro'
+                    ? 'alerted_ahead'
+                    : 'alerted_advance';
               shouldAlert = true;
               distanceAheadKm = delta;
-              etaSeconds = Math.max(15, Math.round((delta / AMBULANCE_DEMO_SPEED_KMH) * 3600));
+              etaSeconds = Math.max(10, Math.round((delta / AMBULANCE_DEMO_SPEED_KMH) * 3600));
             }
           }
         }
@@ -734,6 +1124,7 @@ export class EmergencyCorridorService {
         direction: driver.direction,
         coordinates: driver.coordinates,
         shouldAlert,
+        alertStage,
         reason,
         distanceAheadKm,
         etaSeconds,
@@ -741,8 +1132,15 @@ export class EmergencyCorridorService {
       });
     }
 
+    const stageThresholds: CorridorStageThresholds = {
+      advanceWarningKm: this.advanceWarningKm,
+      proximityWarningKm: this.proximityWarningKm,
+      disclaimer: STAGE_THRESHOLD_DISCLAIMER,
+    };
+
     return {
       realEmergencyDisabledNotice: REAL_EMERGENCY_DISABLED_NOTICE,
+      stageThresholds,
       activeJourney: journey,
       drivers: Array.from(this.drivers.values()),
       targetEvaluations,

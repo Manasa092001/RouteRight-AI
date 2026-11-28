@@ -164,4 +164,12 @@ docker run -p 3000:3000 -e GEMINI_API_KEY=your_key -e GEMINI_MODEL=gemini-4-neon
 
 ## Documentation
 
+## Smart Emergency Corridor 2.0 (v2.3.0)
+
+- **Integrated Ambulance Activation in Navigate:** Selecting **Ambulance** on the Navigate page unlocks an opt-in **Smart Emergency Corridor 2.0 (Simulated Demo)** control panel. Selecting Ambulance alone never broadcasts alerts; an authorized demonstration operator must explicitly activate the journey.
+- **Predictive Moving Corridor (Banashankari → Jayanagar → Sri Jayadeva Hospital):** Deterministic route-distance calculations move a forward notification corridor along the confirmed route (never a circular radius), excluding unrelated parallel roads, opposite-direction traffic, drivers behind the ambulance, and stale GPS (>120 s).
+- **Multi-Stage Configurable Thresholds:** Example demonstration thresholds of **2.0 km (Stage 1 — Advance Warning)**, **300 m (Stage 2 — Proximity Alert)**, and **Stage 3 — Cleared** (auto-clear on pass or journey end), explicitly labelled as configurable demonstration thresholds and not validated emergency standards.
+- **Alerts During Normal Navigation:** A global SSE listener (`GlobalEmergencyAlertBanner`) delivers localized Stage 1/2/3 alerts directly inside the normal **Navigate** page in each driver's own saved default language (independent of the operator's language) while preserving their active navigation route.
+- **Safety & Privacy Guardrails:** Real-world live emergency broadcasting remains disabled (`403`), no patient data is collected, traffic signals are never controlled, clearance is never guaranteed, and drivers are instructed to give way only when safe and lawful without crossing red signals.
+
 See [`Design.md`](./Design.md) for the full system architecture, safety invariants, data provenance model, and Phase 2 Google Maps integration plan.

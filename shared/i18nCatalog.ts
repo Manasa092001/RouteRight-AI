@@ -57,6 +57,7 @@ export interface UiTranslationPack {
   requestLanguageButton: string;
   // Validated Emergency Corridor Safety Messages
   emergencyHeadline: string;
+  emergencyProximityHeadline?: string;
   emergencyGiveWayInstruction: string;
   emergencySafetyDisclaimer: string;
   emergencyDistanceLabel: string;
@@ -83,11 +84,12 @@ const EN_PACK: UiTranslationPack = {
   requestLanguageTitle: 'Need another language?',
   requestLanguagePlaceholder: 'Type language name (e.g., Odia, Assamese, Swahili)...',
   requestLanguageButton: 'Save Requested Language',
-  emergencyHeadline: 'Ambulance Approaching on Your Route',
+  emergencyHeadline: 'Advance Warning: Ambulance Approaching on Your Route',
+  emergencyProximityHeadline: 'Proximity Alert: Ambulance Nearby — Prepare to Give Way Safely',
   emergencyGiveWayInstruction:
-    'When safe and lawful, gently pull toward the road edge and keep the lane clear. Do not violate traffic rules or enter unsafe shoulders.',
+    'When safe and lawful, gently pull toward the road edge and keep the lane clear. Do not cross red signals, enter unsafe intersections, or make sudden movements.',
   emergencySafetyDisclaimer:
-    'Demonstration alert only. Road clearance is never guaranteed; follow live traffic and local law.',
+    'Simulated demonstration alert only. Clearance is never guaranteed; always obey traffic signals and local law.',
   emergencyDistanceLabel: 'Est. distance (demo)',
   emergencyEtaLabel: 'Est. arrival (demo)',
   emergencyDemoTag: 'SIMULATED DEMONSTRATION CORRIDOR',

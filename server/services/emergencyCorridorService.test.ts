@@ -300,3 +300,93 @@ test('supports multiple independent user language preferences (including RTL) an
   assert.equal(fallbackAlert.translationSource, 'fallback_english');
   assert.match(fallbackAlert.headline, /Ambulance Approaching/i);
 });
+
+test('Smart Emergency Corridor 2.0: Bengaluru moving corridor, 2 km Advance -> 300 m Proximity -> Cleared, and dynamic new-driver entry', () => {
+  const service = new EmergencyCorridorService();
+  const auth = service.authorizeDemoOperator('Bengaluru 108 Demo Unit', 'demonstration');
+  const t0 = Date.now();
+
+  // Activate simulated Bengaluru corridor (Banashankari -> Jayanagar -> Sri Jayadeva Hospital)
+  const start = service.activateJourney(
+    {
+      operatorToken: auth.token,
+      mode: 'demonstration',
+      corridorPreset: 'bengaluru_banashankari',
+      originNodeId: 'banashankari-ttmc',
+      destinationNodeId: 'sri-jayadeva-hospital',
+    },
+    t0,
+  );
+
+  assert.equal(start.stageThresholds.advanceWarningKm, 2.0);
+  assert.equal(start.stageThresholds.proximityWarningKm, 0.3);
+  assert.match(start.stageThresholds.disclaimer, /not a validated emergency/i);
+
+  const journeyId = start.activeJourney!.journeyId;
+
+  // At 0.30 km:
+  // - blr-driver-jayanagar (1.53 km, 1.23 km ahead) -> Stage 1 Advance Warning (Hindi)
+  // - blr-driver-jayadeva (4.05 km, 3.75 km ahead) -> beyond_lookahead (NOT alerted yet)
+  // - blr-driver-parallel -> unrelated_road (NEVER alerted)
+  // - blr-driver-behind (0.09 km) -> behind_ambulance (NEVER alerted)
+  const d1Start = start.targetEvaluations.find((t) => t.driverId === 'blr-driver-jayanagar')!;
+  const d2Start = start.targetEvaluations.find((t) => t.driverId === 'blr-driver-jayadeva')!;
+  const d3Start = start.targetEvaluations.find((t) => t.driverId === 'blr-driver-parallel')!;
+  const d4Start = start.targetEvaluations.find((t) => t.driverId === 'blr-driver-behind')!;
+
+  assert.equal(d1Start.shouldAlert, true);
+  assert.equal(d1Start.alertStage, 'advance');
+  assert.equal(d1Start.reason, 'alerted_advance');
+  assert.equal(d1Start.activeAlert?.stage, 'advance');
+  assert.equal(d1Start.activeAlert?.resolvedLanguage, 'hi');
+
+  assert.equal(d2Start.shouldAlert, false);
+  assert.equal(d2Start.reason, 'beyond_lookahead');
+  assert.equal(d3Start.shouldAlert, false);
+  assert.equal(d3Start.reason, 'unrelated_road');
+  assert.equal(d4Start.shouldAlert, false);
+  assert.equal(d4Start.reason, 'behind_ambulance');
+
+  // Slide ambulance to 1.30 km (230 m behind Driver 1) -> Stage 2 Proximity Warning immediately (bypasses rate limit!)
+  const prox = service.setAmbulanceProgressKm(
+    { operatorToken: auth.token, journeyId, distanceKm: 1.3 },
+    t0 + 1000,
+  );
+  const d1Prox = prox.targetEvaluations.find((t) => t.driverId === 'blr-driver-jayanagar')!;
+  assert.equal(d1Prox.shouldAlert, true);
+  assert.equal(d1Prox.alertStage, 'proximity');
+  assert.equal(d1Prox.reason, 'alerted_proximity');
+  assert.equal(d1Prox.activeAlert?.stage, 'proximity');
+  assert.match(d1Prox.activeAlert?.distanceLabel ?? '', /230 m/);
+
+  // Slide ambulance to 2.40 km -> Driver 1 is passed (Stage 3 Cleared), Driver 2 (4.05 km, 1.65 km ahead) enters Stage 1 Advance in Kannada!
+  const mid = service.setAmbulanceProgressKm(
+    { operatorToken: auth.token, journeyId, distanceKm: 2.4 },
+    t0 + 6000,
+  );
+  const d1Passed = mid.targetEvaluations.find((t) => t.driverId === 'blr-driver-jayanagar')!;
+  const d2Entered = mid.targetEvaluations.find((t) => t.driverId === 'blr-driver-jayadeva')!;
+  const d3StillExcluded = mid.targetEvaluations.find((t) => t.driverId === 'blr-driver-parallel')!;
+
+  assert.equal(d1Passed.shouldAlert, false);
+  assert.equal(d1Passed.alertStage, 'cleared');
+  assert.equal(d1Passed.reason, 'behind_ambulance');
+
+  assert.equal(d2Entered.shouldAlert, true);
+  assert.equal(d2Entered.alertStage, 'advance');
+  assert.equal(d2Entered.activeAlert?.resolvedLanguage, 'kn');
+
+  assert.equal(d3StillExcluded.shouldAlert, false);
+  assert.equal(d3StillExcluded.reason, 'unrelated_road');
+
+  // Slide ambulance to 3.82 km -> Driver 2 upgrades to Stage 2 Proximity (230 m ahead) in Kannada!
+  const d2ProxSnap = service.setAmbulanceProgressKm(
+    { operatorToken: auth.token, journeyId, distanceKm: 3.82 },
+    t0 + 7000,
+  );
+  const d2Prox = d2ProxSnap.targetEvaluations.find((t) => t.driverId === 'blr-driver-jayadeva')!;
+  assert.equal(d2Prox.shouldAlert, true);
+  assert.equal(d2Prox.alertStage, 'proximity');
+  assert.equal(d2Prox.activeAlert?.resolvedLanguage, 'kn');
+  assert.match(d2Prox.activeAlert?.distanceLabel ?? '', /230 m/);
+});

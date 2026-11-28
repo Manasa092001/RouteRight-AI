@@ -15,7 +15,7 @@ function resolveGitCommit(): string {
 
 export default defineConfig(() => {
   const gitCommit = resolveGitCommit();
-  const buildVersion = '2.2.0';
+  const buildVersion = '2.3.0';
   return {
     define: {
       __APP_BUILD_VERSION__: JSON.stringify(buildVersion),

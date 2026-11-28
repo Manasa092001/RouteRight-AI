@@ -267,9 +267,12 @@ export async function activateEmergencyJourney(
   operatorToken: string,
   payload: {
     mode?: EmergencyJourneyMode;
+    corridorPreset?: 'default_metro' | 'bengaluru_banashankari';
     originNodeId: string;
     destinationNodeId: string;
     routeId?: string;
+    advanceWarningKm?: number;
+    proximityWarningKm?: number;
   },
 ): Promise<EmergencyCorridorSnapshot> {
   const response = await fetch('/api/emergency/journey/activate', {
@@ -279,6 +282,25 @@ export async function activateEmergencyJourney(
       'x-operator-token': operatorToken,
     },
     body: JSON.stringify({ mode: payload.mode ?? 'demonstration', ...payload }),
+  });
+  return parseJsonResponse<EmergencyCorridorSnapshot>(response);
+}
+
+/**
+ * Sets the simulated ambulance's exact progress along its confirmed route (for progress slider).
+ */
+export async function setEmergencyProgressKm(
+  operatorToken: string,
+  journeyId: string,
+  distanceKm: number,
+): Promise<EmergencyCorridorSnapshot> {
+  const response = await fetch(`/api/emergency/journey/${encodeURIComponent(journeyId)}/progress`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-operator-token': operatorToken,
+    },
+    body: JSON.stringify({ distanceKm }),
   });
   return parseJsonResponse<EmergencyCorridorSnapshot>(response);
 }

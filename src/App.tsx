@@ -20,6 +20,7 @@ import type {
 } from '../shared/roadTypes';
 import { LanguageSelectionModal } from './components/common/LanguageSelectionModal';
 import { EmergencyCorridorView } from './components/emergency/EmergencyCorridorView';
+import { GlobalEmergencyAlertBanner } from './components/emergency/GlobalEmergencyAlertBanner';
 import { RoadIntelligenceView } from './components/intelligence/RoadIntelligenceView';
 import { AppNavigation, type AppTab } from './components/layout/AppNavigation';
 import { NavigateView } from './components/navigate/NavigateView';
@@ -206,6 +207,12 @@ export default function App() {
         currentLanguage={userLanguage}
         onSelectLanguage={handleSaveUserLanguage}
         onClose={() => setLanguageModalOpen(false)}
+      />
+
+      <GlobalEmergencyAlertBanner
+        driverId={initialUrl.driverId}
+        userLanguage={userLanguage}
+        suppressed={activeTab === 'emergency'}
       />
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-8 pb-24 lg:pb-14">

@@ -9,6 +9,7 @@ import {
   AdvanceJourneyRequestSchema,
   OperatorAuthorizeRequestSchema,
   RegisterDriverRequestSchema,
+  SetJourneyProgressRequestSchema,
   SwitchJourneyRouteRequestSchema,
 } from '../../shared/emergencyTypes';
 import {
@@ -96,11 +97,40 @@ emergencyRouter.post('/journey/activate', (req: Request, res: Response) => {
     const snapshot = emergencyCorridorService.activateJourney({
       operatorToken: getOperatorToken(req),
       mode: parsed.data.mode,
+      corridorPreset: parsed.data.corridorPreset,
       originNodeId: parsed.data.originNodeId,
       destinationNodeId: parsed.data.destinationNodeId,
       routeId: parsed.data.routeId,
+      advanceWarningKm: parsed.data.advanceWarningKm,
+      proximityWarningKm: parsed.data.proximityWarningKm,
     });
     res.status(201).json(snapshot);
+  } catch (error) {
+    handleCorridorError(res, error);
+  }
+});
+
+/**
+ * POST /api/emergency/journey/:journeyId/progress
+ * Sets the simulated ambulance's exact progress along the confirmed route (progress slider).
+ */
+emergencyRouter.post('/journey/:journeyId/progress', (req: Request, res: Response) => {
+  const parsed = SetJourneyProgressRequestSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({
+      error: parsed.error.issues[0]?.message ?? 'Invalid ambulance progress value.',
+      code: 'INVALID_INPUT',
+      retryable: false,
+    });
+    return;
+  }
+  try {
+    const snapshot = emergencyCorridorService.setAmbulanceProgressKm({
+      operatorToken: getOperatorToken(req),
+      journeyId: String(req.params.journeyId),
+      distanceKm: parsed.data.distanceKm,
+    });
+    res.json(snapshot);
   } catch (error) {
     handleCorridorError(res, error);
   }

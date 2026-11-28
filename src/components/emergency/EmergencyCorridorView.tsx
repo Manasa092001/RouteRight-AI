@@ -48,6 +48,7 @@ import {
   fetchEmergencyState,
   fetchNavigationNetwork,
   registerEmergencyDriver,
+  setEmergencyProgressKm,
   switchEmergencyRoute,
 } from '../../services/apiClient';
 import { EmergencyCorridorMap } from './EmergencyCorridorMap';
@@ -93,8 +94,11 @@ export function EmergencyCorridorView({
   const [sseConnected, setSseConnected] = useState(false);
 
   // Operator state
-  const [operatorName, setOperatorName] = useState('Demo Dispatch Unit 01');
+  const [operatorName, setOperatorName] = useState('Bengaluru 108 Demo Unit');
   const [operatorToken, setOperatorToken] = useState<string | null>(null);
+  const [corridorPreset, setCorridorPreset] = useState<'bengaluru_banashankari' | 'default_metro'>(
+    'bengaluru_banashankari',
+  );
   const [destinationNodeId, setDestinationNodeId] = useState<string>('district-hospital');
   const [candidateRouting, setCandidateRouting] = useState<NavigationRouteResponse | null>(null);
   const [selectedRouteId, setSelectedRouteId] = useState<string>('');
@@ -302,15 +306,32 @@ export function EmergencyCorridorView({
     try {
       const next = await activateEmergencyJourney(operatorToken, {
         mode: 'demonstration',
-        originNodeId: 'central-hub',
-        destinationNodeId,
-        routeId: selectedRouteId || undefined,
+        corridorPreset,
+        originNodeId:
+          corridorPreset === 'bengaluru_banashankari' ? 'banashankari-ttmc' : 'central-hub',
+        destinationNodeId:
+          corridorPreset === 'bengaluru_banashankari' ? 'sri-jayadeva-hospital' : destinationNodeId,
+        routeId: corridorPreset === 'default_metro' ? selectedRouteId || undefined : undefined,
       });
       setSnapshot(next);
     } catch (err) {
       setOperatorError(err instanceof Error ? err.message : 'Failed to activate journey.');
     } finally {
       setIsBusy(false);
+    }
+  }
+
+  async function handleSliderProgress(distanceKm: number): Promise<void> {
+    if (!operatorToken || !snapshot?.activeJourney) return;
+    try {
+      const next = await setEmergencyProgressKm(
+        operatorToken,
+        snapshot.activeJourney.journeyId,
+        distanceKm,
+      );
+      setSnapshot(next);
+    } catch (err) {
+      setOperatorError(err instanceof Error ? err.message : 'Failed to update ambulance progress.');
     }
   }
 
@@ -452,6 +473,17 @@ export function EmergencyCorridorView({
           </div>
 
           <a
+            href={`/?tab=navigate&driverId=${encodeURIComponent(
+              corridorPreset === 'bengaluru_banashankari' ? 'blr-driver-jayanagar' : selectedDriverId,
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-200 hover:bg-sky-500/20"
+          >
+            Open Driver Navigate Tab
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+          <a
             href={`/?tab=emergency&view=driver&driverId=${encodeURIComponent(selectedDriverId)}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -529,17 +561,51 @@ export function EmergencyCorridorView({
             {/* Step 2: Hospital Destination & Route Confirmation */}
             <section className="rounded-xl border border-slate-700/60 bg-[#0D1B2A] p-5 space-y-3.5">
               <h2 className="text-sm font-semibold text-slate-100">
-                2. Hospital Destination & Compatible Routes
+                2. Simulated Corridor & Hospital Route
               </h2>
-              <select
-                value={destinationNodeId}
-                disabled={isJourneyActive}
-                onChange={(e) => setDestinationNodeId(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-[#081423] px-3 py-2.5 text-sm text-slate-100 disabled:opacity-60"
-              >
-                <option value="district-hospital">District General Hospital (Medical Quarter)</option>
-                <option value="civic-center">Civic Center Square (Staging Hub)</option>
-              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={isJourneyActive}
+                  onClick={() => setCorridorPreset('bengaluru_banashankari')}
+                  className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                    corridorPreset === 'bengaluru_banashankari'
+                      ? 'border-rose-400 bg-rose-500/15 text-rose-100'
+                      : 'border-slate-700 bg-[#081423] text-slate-300'
+                  }`}
+                >
+                  Bengaluru Corridor
+                  <span className="block text-[10px] font-normal text-slate-400">
+                    Banashankari → Jayadeva (2 km / 300 m)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isJourneyActive}
+                  onClick={() => setCorridorPreset('default_metro')}
+                  className={`rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                    corridorPreset === 'default_metro'
+                      ? 'border-teal-400 bg-teal-500/15 text-teal-100'
+                      : 'border-slate-700 bg-[#081423] text-slate-300'
+                  }`}
+                >
+                  Metro Demo Graph
+                  <span className="block text-[10px] font-normal text-slate-400">
+                    Central Hub → District Hospital
+                  </span>
+                </button>
+              </div>
+              {corridorPreset === 'default_metro' && (
+                <select
+                  value={destinationNodeId}
+                  disabled={isJourneyActive}
+                  onChange={(e) => setDestinationNodeId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-[#081423] px-3 py-2.5 text-sm text-slate-100 disabled:opacity-60"
+                >
+                  <option value="district-hospital">District General Hospital (Medical Quarter)</option>
+                  <option value="civic-center">Civic Center Square (Staging Hub)</option>
+                </select>
+              )}
 
               {candidateRouting && (
                 <div className="space-y-2">
@@ -591,6 +657,25 @@ export function EmergencyCorridorView({
                 </button>
               ) : (
                 <div className="space-y-2.5">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-300 font-medium">Ambulance Progress Slider</span>
+                      <span className="font-mono text-rose-300">
+                        {activeJourney.ambulanceDistanceKm.toFixed(2)} /{' '}
+                        {activeJourney.confirmedRoute.totalDistanceKm.toFixed(1)} km
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Ambulance corridor progress slider"
+                      min={0}
+                      max={activeJourney.confirmedRoute.totalDistanceKm}
+                      step={0.05}
+                      value={activeJourney.ambulanceDistanceKm}
+                      onChange={(e) => void handleSliderProgress(Number(e.target.value))}
+                      className="w-full accent-rose-500 cursor-pointer"
+                    />
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -700,9 +785,19 @@ export function EmergencyCorridorView({
                     </div>
                     <div className="text-right">
                       {ev.shouldAlert ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            ev.alertStage === 'proximity'
+                              ? 'bg-red-500/25 border-red-400/60 text-red-100'
+                              : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                          }`}
+                        >
                           <Bell className="w-3 h-3" />
-                          Alerted ({ev.distanceAheadKm} km ahead)
+                          {ev.alertStage === 'proximity' ? 'Stage 2 Proximity' : 'Stage 1 Advance'} (
+                          {(ev.distanceAheadKm ?? 0) < 1
+                            ? `${Math.round((ev.distanceAheadKm ?? 0) * 1000)} m`
+                            : `${ev.distanceAheadKm} km`}{' '}
+                          ahead)
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-slate-400">
