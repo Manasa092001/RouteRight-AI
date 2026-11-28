@@ -58,6 +58,10 @@ export interface OsmWayAttributeRecord {
   maxwidth?: string;
   maxweight?: string;
   center?: LatLngPoint;
+  bridge?: boolean;
+  tunnel?: boolean;
+  /** True when retrieved directly from Valhalla trace_attributes edge_walk on this exact route */
+  exactRouteEdge?: boolean;
 }
 
 export interface EvaluatedOsmRouteAttributes {
@@ -353,6 +357,11 @@ export function isWayMatchedToRoute(
     return false;
   }
 
+  // Exact route edge returned by Valhalla /trace_attributes (edge_walk) is already matched to the route
+  if (way.exactRouteEdge) {
+    return true;
+  }
+
   // 1. Exact street name or route ref match against the candidate route's traversed steps
   const wayName = normalizeRoadToken(way.name);
   const wayRef = normalizeRoadToken(way.ref);
@@ -581,8 +590,9 @@ export function evaluateOsmAttributesForVehicle(params: {
       'No verified OpenStreetMap road attribute tags were matched directly to this route (insufficient attribute evidence).',
     );
   } else {
-    if (!sawWidth && !sawMaxWidth) {
-      missingAttributes.push('Road width / maxwidth tags are not recorded in OpenStreetMap along this route.');
+    // Vehicle-specific evidence requirements: do NOT require truck height/weight/width tags for Motorcycles!
+    if (!sawWidth && !sawMaxWidth && vehicle !== 'bike') {
+      missingAttributes.push('Explicit road width / maxwidth tags are not recorded in OpenStreetMap along this route.');
       if (profile.isHeavyVehicle || profile.isEmergency) uncertaintyPenalty += 4;
     }
     if (!sawMaxHeight && (profile.isHeavyVehicle || profile.isEmergency)) {

@@ -101,10 +101,18 @@ test('keeps identical valid arterial route compatible for all vehicles and repor
       routeIndex: 0,
     });
     assert.equal(res.verifiedExclusions.length, 0, `${v} should not be artificially excluded on clean primary arterial`);
-    assert.ok(
-      res.missingAttributes.some((m) => /width/i.test(m)),
-      'Must transparently report missing OSM width tag rather than fabricating dimensions',
-    );
+    if (v === 'bike') {
+      assert.equal(
+        res.missingAttributes.some((m) => /maxheight|maxweight|width/i.test(m)),
+        false,
+        'Motorcycle must NOT require truck width/height/weight tags',
+      );
+    } else {
+      assert.ok(
+        res.missingAttributes.some((m) => /width/i.test(m)),
+        'Must transparently report missing OSM width tag rather than fabricating dimensions',
+      );
+    }
   }
 });
 
@@ -234,4 +242,49 @@ test('controlled 3-route demonstration produces exact Traffic Light matrix acros
       `${vehicle} recommended route must start with ${exp.rec}, got ${res.recommendedRoute?.corridorName}`,
     );
   }
+});
+
+test('real-world evaluator classifies clean paved arterial as GREEN for Motorcycle/Auto/Car even when truck height/width/weight tags are missing', async () => {
+  const { evaluateRealWorldOsmRoutes } = await import('./osmRoutingProvider');
+  const origin = { id: 'o', name: 'MG Road', area: 'BLR', kind: 'hub' as const, coordinates: { lat: 12.974, lng: 77.612 }, description: 'MG Road' };
+  const dest = { id: 'd', name: 'Rio Park', area: 'BLR', kind: 'hub' as const, coordinates: { lat: 12.982, lng: 77.691 }, description: 'Rio Park' };
+  const route = {
+    distance: 11700,
+    duration: 2100,
+    geometry: { type: 'LineString' as const, coordinates: [[77.612, 12.974], [77.691, 12.982]] as [number, number][] },
+    legs: [{ summary: 'Mahatma Gandhi Road, NH44', distance: 11700, duration: 2100, steps: [{ name: 'Mahatma Gandhi Road', distance: 6000, duration: 1000 }, { name: 'NH44', distance: 5700, duration: 1100 }] }],
+  };
+  const traceWays: OsmWayAttributeRecord[] = [
+    { id: 1, name: 'Mahatma Gandhi Road', highway: 'primary', lanes: '2', surface: 'asphalt', exactRouteEdge: true },
+    { id: 2, name: 'NH44', highway: 'trunk', lanes: '4', surface: 'asphalt', exactRouteEdge: true },
+  ];
+
+  for (const v of ['bike', 'auto', 'car', 'ambulance'] as const) {
+    const res = evaluateRealWorldOsmRoutes({
+      vehicle: v,
+      originNode: origin,
+      destinationNode: dest,
+      osrmRoutes: [route],
+      osmWaysByRoute: [traceWays],
+      routingProfileUsed: `valhalla:${v === 'bike' ? 'motorcycle' : 'auto'}`,
+      intelligence: { aiObservations: [], humanFeedback: [], fieldReports: [] },
+    });
+    assert.equal(res.recommendedRoute?.accessibilityStatus, 'green', `${v} on clean paved arterial must be GREEN, not orange`);
+  }
+
+  // Heavy vehicle (truck) entering service road with unrecorded clearance -> ORANGE
+  const serviceWays: OsmWayAttributeRecord[] = [
+    ...traceWays,
+    { id: 3, name: 'Local Service Road', highway: 'service', surface: 'asphalt', exactRouteEdge: true },
+  ];
+  const truckRes = evaluateRealWorldOsmRoutes({
+    vehicle: 'truck',
+    originNode: origin,
+    destinationNode: dest,
+    osrmRoutes: [route],
+    osmWaysByRoute: [serviceWays],
+    routingProfileUsed: 'valhalla:truck',
+    intelligence: { aiObservations: [], humanFeedback: [], fieldReports: [] },
+  });
+  assert.equal(truckRes.recommendedRoute?.accessibilityStatus, 'orange', 'Truck entering local service road with unrecorded clearance should be ORANGE');
 });

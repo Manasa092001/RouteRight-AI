@@ -253,7 +253,7 @@ function classifyOsmRoadCues(step: OsrmStep): {
 } {
   const label = `${step.name ?? ''} ${step.ref ?? ''}`.toLowerCase();
   const isUnnamed = !label.trim();
-  const isNarrowCue = /\b(lane|alley|gali|galli|by-?lane|cross|mews|court|passage|service|bazaar|market)\b/i.test(
+  const isNarrowCue = /\b(alley|gali|galli|by-?lane|mews|court|passage|bazaar|narrow lane)\b/i.test(
     label,
   );
   const isBridgeOrTunnelCue = /\b(bridge|flyover|underpass|tunnel|overpass|viaduct)\b/i.test(label);
@@ -688,41 +688,63 @@ export function evaluateRealWorldOsmRoutes(params: {
   });
 
   // Assign strict Traffic Light Accessibility Status (green / orange / red) to EVERY real-world route
-  // independently of rank or user selection. Never classify missing evidence as red.
+  // using vehicle-specific evidence requirements. Never automatically mark routes orange solely
+  // because truck height/weight/width tags are unrecorded for motorcycles/autos/cars.
   for (const route of evaluatedRoutes) {
     const hasVerifiedExclusion = route.excluded;
+    const waysMatched = route.osmAttributesSummary?.waysInspected ?? 0;
+    const roadClasses = route.osmAttributesSummary?.roadClasses ?? [];
+    const hasNarrowOrServiceClass = roadClasses.some((c) =>
+      /^(service|living_street|track|unclassified)$/i.test(c),
+    );
+    const hasArterialSupport = roadClasses.some((c) =>
+      /^(motorway|trunk|primary|secondary|tertiary)$/i.test(c),
+    );
     const hasVehicleBottleneck = route.bottlenecks.some(
       (b) =>
         (b.severity === 'high' || b.severity === 'moderate') &&
         (b.affectedVehicles.length === 0 || b.affectedVehicles.includes(vehicle)),
     );
-    const hasInsufficientEvidence =
-      (route.osmAttributesSummary?.waysInspected ?? 0) === 0 &&
-      route.verifiedSegmentCount === 0;
+    const hasNoRoadAttributesAtAll = waysMatched === 0 && route.verifiedSegmentCount === 0;
+    const isHeavy = vehicle === 'bus' || vehicle === 'truck';
+    const hasUnverifiedHeavyClearanceRisk =
+      isHeavy &&
+      (hasNarrowOrServiceClass ||
+        route.unknownConditions?.some((u) => /bridge\/underpass/i.test(u)));
 
     if (hasVerifiedExclusion) {
       route.accessibilityStatus = 'red';
       route.mapColor = 'red';
       route.status = 'excluded';
       route.classificationReason =
-        route.exclusionReasons[0] ?? 'Verified restriction makes this route incompatible.';
+        route.exclusionReasons[0] ?? 'Recorded legal or physical restriction conflicts with this vehicle.';
     } else if (hasVehicleBottleneck) {
       route.accessibilityStatus = 'orange';
       route.mapColor = 'orange';
       route.status = 'caution';
-      const bn = route.bottlenecks[0];
-      route.classificationReason = `Moderate accessibility / caution: ${bn.title} (${bn.description})`;
-    } else if (hasInsufficientEvidence) {
+      const bn = route.bottlenecks.find(
+        (b) => b.affectedVehicles.length === 0 || b.affectedVehicles.includes(vehicle),
+      ) ?? route.bottlenecks[0];
+      route.classificationReason = `Moderate accessibility / caution for ${vehicle}: ${bn.title} (${bn.description})`;
+    } else if (hasNoRoadAttributesAtAll) {
       route.accessibilityStatus = 'orange';
       route.mapColor = 'orange';
       route.status = 'caution';
       route.classificationReason =
-        'Unverified Conditions: OpenStreetMap road attribute tags could not be confirmed for this corridor. Proceed with caution and obey posted signs.';
+        'Unverified Conditions: OpenStreetMap road attributes could not be retrieved for this corridor. Verify local road clearance and posted signs.';
+    } else if (hasUnverifiedHeavyClearanceRisk) {
+      route.accessibilityStatus = 'orange';
+      route.mapColor = 'orange';
+      route.status = 'caution';
+      route.classificationReason = `Caution for ${vehicle}: route includes local/service or bridge segments where height/width/weight clearance is unrecorded in OpenStreetMap.`;
     } else {
       route.accessibilityStatus = 'green';
       route.mapColor = 'green';
       route.status = 'alternative';
-      route.classificationReason = `Suitable for ${vehicle}: evaluated OpenStreetMap attributes and routing profile (${routingProfileUsed}) show no recorded restrictions or high-severity bottlenecks.`;
+      const classText = hasArterialSupport
+        ? `confirmed paved road classes (${roadClasses.slice(0, 3).join(', ')})`
+        : `${waysMatched} matched OpenStreetMap way(s)`;
+      route.classificationReason = `Suitable for ${vehicle}: vehicle-compatible routing profile (${routingProfileUsed}) and ${classText} support this corridor with no recorded restrictions.`;
     }
 
     route.supportingEvidence = [
@@ -730,6 +752,24 @@ export function evaluateRealWorldOsmRoutes(params: {
       ...(route.aiPredictions ?? []),
     ].slice(0, 5);
     route.isRecommended = false;
+
+    logInfo('evaluateRealWorldOsmRoutes.route', 'Classified real-world candidate route', {
+      vehicle,
+      routingProfileUsed,
+      corridorName: route.corridorName,
+      waysInspected: waysMatched,
+      evidenceCoveragePercent: route.evidenceCoveragePercent,
+      restrictionsCount: route.verifiedRestrictions?.length ?? 0,
+      missingAttributesCount: route.unknownConditions?.length ?? 0,
+      penalties: {
+        physical: route.scoreBreakdown.physicalPenalty,
+        legal: route.scoreBreakdown.legalPenalty,
+        operational: route.scoreBreakdown.operationalHazardPenalty,
+        uncertainty: route.scoreBreakdown.uncertaintyPenalty,
+      },
+      finalColor: route.accessibilityStatus,
+      reason: route.classificationReason,
+    });
   }
 
   // Rank compatible routes: GREEN routes first (shortest suitable route recommended by default),

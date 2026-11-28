@@ -30,12 +30,18 @@ import {
   OSM_NETWORK_LABEL,
   VALHALLA_NETWORK_LABEL,
 } from '../services/osmRoutingProvider';
-import { fetchOsmRoadAttributesForRoutesBatch } from '../services/overpassAttributeService';
+import {
+  fetchOsmRoadAttributesForRoutesBatch,
+  type OsmWayAttributeRecord,
+} from '../services/overpassAttributeService';
 import {
   importSharedMapLink,
   searchPlacesIntelligently,
 } from '../services/placeSearchService';
-import { fetchValhallaVehicleRoutes } from '../services/valhallaRoutingProvider';
+import {
+  fetchValhallaTraceAttributes,
+  fetchValhallaVehicleRoutes,
+} from '../services/valhallaRoutingProvider';
 import {
   computeVehicleAwareRoutes,
   resolveNetworkNode,
@@ -273,12 +279,35 @@ navigationRouter.post('/routes', async (req: Request, res: Response) => {
       return;
     }
 
-    // 2. Retrieve actual OpenStreetMap road attributes in ONE deduplicated, shared-cache batch
-    const osmWaysByRoute = await fetchOsmRoadAttributesForRoutesBatch(
-      candidateRawRoutes.map((route) =>
-        route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })),
+    // 2. Retrieve actual OpenStreetMap road attributes from BOTH Valhalla trace_attributes
+    //    (exact edge_walk along each route polyline) AND Overpass (for extra maxheight/maxweight/hgv tags)
+    const [valhallaEdgeWaysByRoute, overpassWaysByRoute] = await Promise.all([
+      activeProviderMode === 'valhalla_osm'
+        ? Promise.all(
+            valhallaResult.encodedShapes.map((shape) =>
+              fetchValhallaTraceAttributes(shape, activeProfileUsed.split(':')[1] || 'auto'),
+            ),
+          )
+        : Promise.resolve(candidateRawRoutes.map(() => [] as OsmWayAttributeRecord[])),
+      fetchOsmRoadAttributesForRoutesBatch(
+        candidateRawRoutes.map((route) =>
+          route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng })),
+        ),
       ),
-    );
+    ]);
+
+    // Merge Valhalla edge attributes + Overpass restriction tags cleanly per route
+    const osmWaysByRoute: OsmWayAttributeRecord[][] = candidateRawRoutes.map((_, idx) => {
+      const merged = new Map<number, OsmWayAttributeRecord>();
+      for (const w of valhallaEdgeWaysByRoute[idx] ?? []) {
+        merged.set(w.id, w);
+      }
+      for (const ow of overpassWaysByRoute[idx] ?? []) {
+        const existing = merged.get(ow.id);
+        merged.set(ow.id, existing ? { ...existing, ...ow, exactRouteEdge: true } : ow);
+      }
+      return Array.from(merged.values());
+    });
 
     const routingResult = evaluateRealWorldOsmRoutes({
       vehicle,

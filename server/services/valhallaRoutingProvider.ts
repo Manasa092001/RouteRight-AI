@@ -10,6 +10,7 @@ import type { LatLngPoint } from '../../shared/navigationTypes';
 import type { VehicleType } from '../../shared/roadTypes';
 import { logInfo, logWarn } from '../utils/logger';
 import type { OsrmRoute, OsrmStep } from './osmRoutingProvider';
+import type { OsmWayAttributeRecord } from './overpassAttributeService';
 import { getVehicleRoutingProfile } from './vehicleProfiles';
 
 const USER_AGENT = 'RouteRightAI/2.0 (Vehicle-Accessibility-Intelligence-POC)';
@@ -156,8 +157,124 @@ export function buildVehicleRouteCacheKey(params: {
   ].join('::');
 }
 
-const valhallaCache = new Map<string, { routes: OsrmRoute[]; profileLabel: string; cachedAt: number }>();
-const VALHALLA_CACHE_TTL_MS = 1000 * 60 * 15; // 15 minutes
+const valhallaCache = new Map<
+  string,
+  { routes: OsrmRoute[]; encodedShapes: string[]; profileLabel: string; cachedAt: number }
+>();
+const traceAttributesCache = new Map<
+  string,
+  { ways: OsmWayAttributeRecord[]; cachedAt: number }
+>();
+const VALHALLA_CACHE_TTL_MS = 1000 * 60 * 20; // 20 minutes
+
+function mapValhallaSurface(surface: string | undefined): string | undefined {
+  if (!surface) return undefined;
+  const s = surface.toLowerCase();
+  if (s === 'paved_smooth' || s === 'paved') return 'asphalt';
+  if (s === 'paved_rough') return 'paved_rough';
+  if (s === 'compacted' || s === 'gravel' || s === 'dirt' || s === 'path') return s;
+  return s;
+}
+
+/**
+ * Retrieves exact route-edge OpenStreetMap road attributes (road_class, surface,
+ * lane_count, bridge, tunnel, way_id, names) along a Valhalla polyline using
+ * Valhalla's /trace_attributes API with shared cross-vehicle caching.
+ */
+export async function fetchValhallaTraceAttributes(
+  encodedShape: string,
+  costing: string = 'auto',
+): Promise<OsmWayAttributeRecord[]> {
+  if (!encodedShape) return [];
+  const cached = traceAttributesCache.get(encodedShape);
+  if (cached && Date.now() - cached.cachedAt < VALHALLA_CACHE_TTL_MS) {
+    return cached.ways;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch('https://valhalla1.openstreetmap.de/trace_attributes', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': USER_AGENT,
+      },
+      body: JSON.stringify({
+        encoded_polyline: encodedShape,
+        shape_match: 'edge_walk',
+        costing,
+        filters: {
+          attributes: [
+            'edge.names',
+            'edge.road_class',
+            'edge.surface',
+            'edge.lane_count',
+            'edge.way_id',
+            'edge.bridge',
+            'edge.tunnel',
+            'edge.use',
+            'edge.truck_route',
+          ],
+          action: 'include',
+        },
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Valhalla trace_attributes HTTP ${res.status}`);
+    }
+
+    const json = (await res.json()) as {
+      edges?: Array<{
+        way_id?: number;
+        names?: string[];
+        road_class?: string;
+        surface?: string;
+        lane_count?: number;
+        bridge?: boolean;
+        tunnel?: boolean;
+        use?: string;
+        truck_route?: boolean;
+      }>;
+    };
+
+    const wayMap = new Map<number, OsmWayAttributeRecord>();
+    for (const edge of json.edges ?? []) {
+      const id = edge.way_id ?? 0;
+      if (!id || wayMap.has(id)) continue;
+      const roadClass = edge.road_class === 'service_other' ? 'service' : edge.road_class;
+      wayMap.set(id, {
+        id,
+        name: edge.names?.[0],
+        highway: roadClass || 'road',
+        lanes: edge.lane_count ? String(edge.lane_count) : undefined,
+        surface: mapValhallaSurface(edge.surface),
+        smoothness: edge.surface === 'paved_rough' ? 'bad' : 'good',
+        bridge: edge.bridge,
+        tunnel: edge.tunnel,
+        exactRouteEdge: true,
+      });
+    }
+
+    const ways = Array.from(wayMap.values());
+    if (ways.length > 0) {
+      if (traceAttributesCache.size > 200) {
+        const oldest = traceAttributesCache.keys().next().value;
+        if (oldest) traceAttributesCache.delete(oldest);
+      }
+      traceAttributesCache.set(encodedShape, { ways, cachedAt: Date.now() });
+    }
+    return ways;
+  } catch (error) {
+    logWarn('fetchValhallaTraceAttributes', 'Valhalla trace_attributes unavailable', {
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Retrieves multiple genuine vehicle-specific candidate routes from Valhalla OpenStreetMap
@@ -167,7 +284,7 @@ export async function fetchValhallaVehicleRoutes(params: {
   vehicle: VehicleType;
   origin: LatLngPoint;
   destination: LatLngPoint;
-}): Promise<{ routes: OsrmRoute[]; profileUsed: string }> {
+}): Promise<{ routes: OsrmRoute[]; encodedShapes: string[]; profileUsed: string }> {
   const profile = getVehicleRoutingProfile(params.vehicle);
   const profileUsed = `valhalla:${profile.valhallaCosting}`;
   const cacheKey = buildVehicleRouteCacheKey({
@@ -179,7 +296,11 @@ export async function fetchValhallaVehicleRoutes(params: {
 
   const cached = valhallaCache.get(cacheKey);
   if (cached && Date.now() - cached.cachedAt < VALHALLA_CACHE_TTL_MS) {
-    return { routes: cached.routes, profileUsed: cached.profileLabel };
+    return {
+      routes: cached.routes,
+      encodedShapes: cached.encodedShapes,
+      profileUsed: cached.profileLabel,
+    };
   }
 
   const body = {
@@ -217,6 +338,7 @@ export async function fetchValhallaVehicleRoutes(params: {
     }
 
     const routes = trips.map(convertValhallaTripToCandidate);
+    const encodedShapes = trips.map((t) => t.legs?.[0]?.shape ?? '');
     logInfo('fetchValhallaVehicleRoutes', 'Retrieved vehicle-specific Valhalla candidate routes', {
       vehicle: params.vehicle,
       costing: profile.valhallaCosting,
@@ -229,16 +351,21 @@ export async function fetchValhallaVehicleRoutes(params: {
         const oldest = valhallaCache.keys().next().value;
         if (oldest) valhallaCache.delete(oldest);
       }
-      valhallaCache.set(cacheKey, { routes, profileLabel: profileUsed, cachedAt: Date.now() });
+      valhallaCache.set(cacheKey, {
+        routes,
+        encodedShapes,
+        profileLabel: profileUsed,
+        cachedAt: Date.now(),
+      });
     }
 
-    return { routes, profileUsed };
+    return { routes, encodedShapes, profileUsed };
   } catch (error) {
     logWarn('fetchValhallaVehicleRoutes', 'Valhalla routing unavailable; will fallback to OSRM', {
       vehicle: params.vehicle,
       reason: error instanceof Error ? error.message : String(error),
     });
-    return { routes: [], profileUsed };
+    return { routes: [], encodedShapes: [], profileUsed };
   } finally {
     clearTimeout(timer);
   }
