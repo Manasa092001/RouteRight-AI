@@ -197,11 +197,14 @@ export async function fetchNavigationNetwork(): Promise<NavigationNetworkRespons
  */
 export async function computeNavigationRoutes(
   payload: NavigationRouteRequest,
+  signal?: AbortSignal,
 ): Promise<NavigationRouteResponse> {
   const response = await fetch('/api/navigation/routes', {
     method: 'POST',
+    cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    signal,
   });
   return parseJsonResponse<NavigationRouteResponse>(response);
 }

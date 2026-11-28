@@ -24,8 +24,11 @@ export type EvidenceFreshness = 'fresh' | 'recent' | 'aging' | 'stale' | 'unveri
 export type RouteRecommendationStatus =
   | 'recommended'
   | 'alternative'
+  | 'not_recommended'
   | 'caution'
   | 'excluded';
+
+export type RouteMapColor = 'teal' | 'blue' | 'grey' | 'orange' | 'red';
 
 export interface LatLngPoint {
   lat: number;
@@ -190,6 +193,8 @@ export interface CandidateRouteEvaluation {
   corridorName: string;
   rank: number | null; // null if excluded
   status: RouteRecommendationStatus;
+  mapColor?: RouteMapColor;
+  notRecommendedReason?: string;
   excluded: boolean;
   exclusionReasons: string[];
   nodeIds: string[];

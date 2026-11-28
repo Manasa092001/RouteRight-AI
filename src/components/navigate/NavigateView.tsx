@@ -8,7 +8,7 @@
  * Controlled Demonstration Graph drawer.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -151,6 +151,16 @@ export function NavigateView({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [liveReportBanner, setLiveReportBanner] = useState<string | null>(null);
 
+  // Request cancellation + monotonic sequence guard prevents stale vehicle responses from overwriting newer selections
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
   const selectedMeta = VEHICLE_CATALOG.find((v) => v.id === selectedVehicle)!;
 
   useEffect(() => {
@@ -243,6 +253,14 @@ export function NavigateView({
         return;
       }
 
+      // Cancel any in-flight request and immediately clear stale previous-vehicle routes
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const reqSeq = ++requestSeqRef.current;
+
+      setRouteResponse(null);
+      setSelectedRouteId(null);
       setIsComputing(true);
       setErrorMessage(null);
       setActiveStepIndex(0);
@@ -267,12 +285,26 @@ export function NavigateView({
                 includeGeminiExplanation: true,
                 language: preferredLanguage || undefined,
               },
+          controller.signal,
         );
+
+        // Guard against stale responses overwriting newer vehicle selections
+        if (reqSeq !== requestSeqRef.current || result.vehicle !== targetVehicle) {
+          return;
+        }
+
         setRouteResponse(result);
         setSelectedRouteId(
           result.recommendedRoute?.routeId ?? result.excludedRoutes[0]?.routeId ?? null,
         );
       } catch (err) {
+        if (
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === 'AbortError') ||
+          reqSeq !== requestSeqRef.current
+        ) {
+          return;
+        }
         // NEVER display demonstration graph routes when a real-world search fails
         setRouteResponse(null);
         setErrorMessage(
@@ -281,7 +313,9 @@ export function NavigateView({
             : 'Unable to resolve or route between those locations. Select a suggested location or drop a destination pin on the map.',
         );
       } finally {
-        setIsComputing(false);
+        if (reqSeq === requestSeqRef.current) {
+          setIsComputing(false);
+        }
       }
     },
     [
@@ -1254,28 +1288,40 @@ export function NavigateView({
 
             {routeResponse.candidateRoutes.map((route) => {
               const isSelected = route.routeId === selectedRouteId;
-              const isTop = route.rank === 1;
+              const badgeStyle =
+                route.status === 'recommended'
+                  ? 'bg-teal-500/20 text-teal-300 border border-teal-400/40'
+                  : route.status === 'caution'
+                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                    : route.status === 'not_recommended'
+                      ? 'bg-slate-600/30 text-slate-300 border border-slate-500/50'
+                      : 'bg-sky-500/15 text-sky-300 border border-sky-400/40';
+              const badgeLabel =
+                route.status === 'recommended'
+                  ? 'Recommended #1'
+                  : route.status === 'caution'
+                    ? `Caution · Option #${route.rank}`
+                    : route.status === 'not_recommended'
+                      ? `Not Recommended · Option #${route.rank}`
+                      : `Available Alternative #${route.rank}`;
+              const cardBorder = isSelected
+                ? route.status === 'not_recommended'
+                  ? 'border-slate-400 bg-slate-700/20'
+                  : route.status === 'caution'
+                    ? 'border-amber-400 bg-amber-500/[0.08]'
+                    : 'border-teal-400 bg-teal-500/[0.08]'
+                : 'border-slate-700/60 bg-[#0D1B2A] hover:border-slate-500';
               return (
                 <button
                   key={route.routeId}
                   type="button"
                   onClick={() => setSelectedRouteId(route.routeId)}
-                  className={`w-full text-left rounded-xl border p-4 transition-colors space-y-2.5 ${
-                    isSelected
-                      ? 'border-teal-400 bg-teal-500/[0.08]'
-                      : 'border-slate-700/60 bg-[#0D1B2A] hover:border-slate-500'
-                  }`}
+                  className={`w-full text-left rounded-xl border p-4 transition-colors space-y-2.5 ${cardBorder}`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          isTop
-                            ? 'bg-teal-500/20 text-teal-300 border border-teal-400/40'
-                            : 'bg-sky-500/15 text-sky-300 border border-sky-400/30'
-                        }`}
-                      >
-                        {isTop ? 'Recommended #1' : `Alternative #${route.rank}`}
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle}`}>
+                        {badgeLabel}
                       </span>
                       <span className="text-sm font-semibold text-slate-100">
                         {route.corridorName}
@@ -1288,6 +1334,12 @@ export function NavigateView({
                       Heuristic Accessibility {route.scoreBreakdown.suitabilityScore}/100
                     </span>
                   </div>
+
+                  {route.notRecommendedReason && (
+                    <div className="rounded-md border border-slate-600/60 bg-[#081423] px-3 py-1.5 text-[11px] text-slate-300">
+                      {route.notRecommendedReason}
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div className="rounded-lg bg-[#081423] px-3 py-2">

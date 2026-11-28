@@ -1,11 +1,26 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'node:child_process';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function resolveGitCommit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
+
 export default defineConfig(() => {
+  const gitCommit = resolveGitCommit();
+  const buildVersion = '2.0.6';
   return {
+    define: {
+      __APP_BUILD_VERSION__: JSON.stringify(buildVersion),
+      __APP_GIT_COMMIT__: JSON.stringify(gitCommit),
+    },
     plugins: [
       react(),
       tailwindcss(),

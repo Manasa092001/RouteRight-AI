@@ -291,11 +291,12 @@ export default function App() {
         )}
       </main>
 
-      <footer className="hidden md:block border-t border-slate-800/80 py-6">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
+      <footer className="border-t border-slate-800/80 py-5 pb-20 lg:pb-5">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
           <span>RouteRight AI · The right road for the right vehicle.</span>
-          <span>
-            AI road observations and simulated emergency corridors are demonstration guidance only · Verify live clearance
+          <span className="font-mono text-[11px] text-slate-400">
+            Build v{typeof __APP_BUILD_VERSION__ !== 'undefined' ? __APP_BUILD_VERSION__ : '2.0.6'} · Commit{' '}
+            {typeof __APP_GIT_COMMIT__ !== 'undefined' ? __APP_GIT_COMMIT__ : 'local'}
           </span>
         </div>
       </footer>

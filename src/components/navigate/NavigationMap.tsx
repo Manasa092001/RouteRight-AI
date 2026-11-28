@@ -169,25 +169,41 @@ export function NavigationMap({
 
       for (const route of sortedCompatible) {
         const isSelected = route.routeId === selectedRouteId;
-        const isRecommended = route.rank === 1;
+        const isRecommended = route.status === 'recommended' || route.rank === 1;
         const latlngs = route.geometry.map((p): [number, number] => [p.lat, p.lng]);
+
+        // Exact 5-tier map color contract:
+        // Teal = Recommended, Blue = Available alternative, Grey = Not recommended (specific concern),
+        // Orange = Caution (uncertain conditions), Red = Excluded/Incompatible
         const color =
-          route.status === 'caution'
-            ? '#f59e0b'
-            : isRecommended
-              ? '#2dd4bf'
-              : '#38bdf8';
+          route.status === 'recommended'
+            ? '#2dd4bf'
+            : route.status === 'caution'
+              ? '#f59e0b'
+              : route.status === 'not_recommended'
+                ? '#94a3b8'
+                : '#38bdf8';
+
+        const statusLabel =
+          route.status === 'recommended'
+            ? 'Recommended'
+            : route.status === 'not_recommended'
+              ? 'Not Recommended'
+              : route.status === 'caution'
+                ? 'Caution'
+                : `Available Alternative #${route.rank}`;
 
         const line = L.polyline(latlngs, {
           color,
-          weight: isSelected ? 7 : isRecommended ? 5.5 : 4,
-          opacity: isSelected ? 1 : 0.72,
+          weight: isSelected ? 7 : isRecommended ? 5.5 : 4.5,
+          opacity: isSelected ? 1 : route.status === 'not_recommended' ? 0.65 : 0.85,
         })
           .bindPopup(
-            `<div style="font-size:12px;color:#0f172a;max-width:240px;">
-              <strong>${isRecommended ? 'Recommended' : `Option #${route.rank}`}: ${escapeHtml(route.corridorName)}</strong><br/>
+            `<div style="font-size:12px;color:#0f172a;max-width:250px;">
+              <strong>${statusLabel}: ${escapeHtml(route.corridorName)}</strong><br/>
               <span>${route.totalDistanceKm} km · ~${route.estimatedDurationMin} min</span><br/>
               <span>Heuristic Accessibility: ${route.scoreBreakdown.suitabilityScore}/100 · Evidence: ${route.evidenceCoveragePercent}%</span>
+              ${route.notRecommendedReason ? `<br/><em style="color:#475569;">${escapeHtml(route.notRecommendedReason)}</em>` : ''}
             </div>`,
           )
           .addTo(group);
@@ -299,7 +315,7 @@ export function NavigationMap({
 
       {/* Explicit Demonstration & Map Legend Overlay */}
       <div className="border-t border-slate-800/80 bg-[#0A1626] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-300">
-        <div className="flex flex-wrap items-center gap-3.5">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-4 h-1 rounded bg-teal-400 inline-block" />
             Recommended
@@ -309,16 +325,16 @@ export function NavigationMap({
             Alternative
           </span>
           <span className="inline-flex items-center gap-1.5">
+            <span className="w-4 h-1 rounded bg-slate-400 inline-block" />
+            Not Recommended
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-4 h-1 rounded bg-amber-400 inline-block" />
+            Caution
+          </span>
+          <span className="inline-flex items-center gap-1.5">
             <span className="w-4 h-0.5 border-t-2 border-dashed border-rose-400 inline-block" />
-            Excluded
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
-            Bottleneck
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-purple-500 inline-block" />
-            Last-Mile Point
+            Incompatible
           </span>
         </div>
         <span className="text-slate-400 font-mono">

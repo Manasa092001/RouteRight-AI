@@ -855,32 +855,61 @@ export function computeVehicleAwareRoutes(params: {
 
   const compatible = scoredRoutes
     .filter((r) => !r.excluded)
-    .sort((a, b) => a.scoreBreakdown.totalCompositeCost - b.scoreBreakdown.totalCompositeCost);
+    .sort((a, b) => {
+      if (vehicle === 'bike' && a.totalDistanceKm !== b.totalDistanceKm) {
+        return a.totalDistanceKm - b.totalDistanceKm;
+      }
+      return a.scoreBreakdown.totalCompositeCost - b.scoreBreakdown.totalCompositeCost;
+    });
 
   const excludedRoutes = scoredRoutes
     .filter((r) => r.excluded)
     .sort((a, b) => a.totalDistanceKm - b.totalDistanceKm);
 
-  // Assign deterministic ranks and comparative explanations
+  excludedRoutes.forEach((route) => {
+    route.status = 'excluded';
+    route.mapColor = 'red';
+  });
+
+  // Assign deterministic ranks, 5-tier map colours, and comparative explanations
   const shortestExcluded = excludedRoutes[0];
   compatible.forEach((route, idx) => {
     route.rank = idx + 1;
     if (idx === 0) {
-      const hasHighUncertainty =
-        route.evidenceCoveragePercent < 50 ||
-        route.segments.some((s) => s.effectiveStatus === 'amber');
-      route.status = hasHighUncertainty && vehicle === 'ambulance' ? 'caution' : 'recommended';
+      route.status = 'recommended';
+      route.mapColor = 'teal';
 
       if (shortestExcluded && shortestExcluded.totalDistanceKm < route.totalDistanceKm) {
         route.preferredOverAlternativeSummary = `Preferred over the shorter ${shortestExcluded.corridorName} (${shortestExcluded.totalDistanceKm} km) because that route is excluded for ${vehicle}: ${shortestExcluded.exclusionReasons[0]}`;
       } else if (compatible.length > 1) {
         const runnerUp = compatible[1];
-        route.preferredOverAlternativeSummary = `Ranked #1 (suitability ${route.scoreBreakdown.suitabilityScore}/100, ${route.totalDistanceKm} km) ahead of ${runnerUp.corridorName} (suitability ${runnerUp.scoreBreakdown.suitabilityScore}/100, ${runnerUp.totalDistanceKm} km) based on vehicle clearance, lower bottleneck penalties, and road evidence coverage.`;
+        route.preferredOverAlternativeSummary =
+          vehicle === 'bike'
+            ? `Recommended shortest compatible route for Motorcycle / Scooter (${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min demo est.). All other compatible routes remain available and selectable.`
+            : `Ranked #1 (Heuristic Accessibility ${route.scoreBreakdown.suitabilityScore}/100, ${route.totalDistanceKm} km) ahead of ${runnerUp.corridorName} (${runnerUp.scoreBreakdown.suitabilityScore}/100, ${runnerUp.totalDistanceKm} km) based on vehicle clearance, lower bottleneck penalties, and road evidence coverage.`;
       } else {
         route.preferredOverAlternativeSummary = `Only compatible corridor found on the demonstration network (${route.totalDistanceKm} km, ${route.evidenceCoveragePercent}% evidence coverage).`;
       }
     } else {
-      route.status = route.evidenceCoveragePercent < 50 ? 'caution' : 'alternative';
+      const relevantAmberSeg = route.segments.find((s) => s.effectiveStatus === 'amber');
+      const relevantHighBn = route.bottlenecks.find(
+        (b) =>
+          b.severity === 'high' &&
+          (b.affectedVehicles.length === 0 || b.affectedVehicles.includes(vehicle)),
+      );
+
+      if (vehicle !== 'bike' && relevantHighBn) {
+        route.status = 'not_recommended';
+        route.mapColor = 'grey';
+        route.notRecommendedReason = `Not recommended for ${vehicle}: ${relevantHighBn.title} (${relevantHighBn.description})`;
+      } else if (vehicle !== 'bike' && relevantAmberSeg) {
+        route.status = 'caution';
+        route.mapColor = 'orange';
+        route.notRecommendedReason = `Caution advised on ${relevantAmberSeg.segmentName}: temporary hazard or tight clearance.`;
+      } else {
+        route.status = 'alternative';
+        route.mapColor = 'blue';
+      }
     }
   });
 
