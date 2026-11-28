@@ -28,7 +28,10 @@ export type RouteRecommendationStatus =
   | 'caution'
   | 'excluded';
 
-export type RouteMapColor = 'teal' | 'blue' | 'grey' | 'orange' | 'red';
+/** Strict Traffic Light Accessibility Protocol: Green (#22C55E), Orange (#F59E0B), Red (#EF4444) */
+export type TrafficLightColor = 'green' | 'orange' | 'red';
+
+export type RouteMapColor = 'green' | 'orange' | 'red';
 
 export interface LatLngPoint {
   lat: number;
@@ -192,6 +195,10 @@ export interface CandidateRouteEvaluation {
   routeId: string;
   corridorName: string;
   rank: number | null; // null if excluded
+  isRecommended?: boolean;
+  accessibilityStatus?: TrafficLightColor;
+  classificationReason?: string;
+  supportingEvidence?: string[];
   status: RouteRecommendationStatus;
   mapColor?: RouteMapColor;
   notRecommendedReason?: string;

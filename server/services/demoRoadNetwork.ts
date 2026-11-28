@@ -203,15 +203,23 @@ export const DEMO_ROAD_SEGMENTS: readonly RoadNetworkSegment[] = [
     baselineVerified: true,
     baselineVerifiedAt: BASELINE_VERIFIED_ISO,
     baselineSummary:
-      'Paved two-lane canal bridge suitable for motorcycles, autos, and cars; posted heavy-vehicle weight and turning restriction excludes buses and trucks.',
+      'Paved two-lane canal bridge (Main Road): suitable for motorcycles, auto-rickshaws, and cars; posted heavy goods vehicle prohibition (hgv=no / 16.5 t limit) excludes trucks; tight bridge approach curves require moderate caution for buses and ambulances.',
     baseRestrictions: [
       {
-        vehicleTypes: ['bus', 'truck'],
+        vehicleTypes: ['truck'],
         dimension: 'legal',
         status: 'red',
         reason:
-          'Verified posted heavy-vehicle prohibition and bridge load limit — buses and trucks are restricted.',
+          'Verified posted heavy goods vehicle prohibition (hgv=no) and 16.5 t bridge load limit — trucks are incompatible.',
         verifiedSource: 'Demonstration Municipal Restriction Record',
+      },
+      {
+        vehicleTypes: ['bus'],
+        dimension: 'operational',
+        status: 'amber',
+        reason:
+          'Tight bridge approach curves and lane width require slow maneuvering and caution for long passenger buses.',
+        verifiedSource: 'Demonstration Baseline Audit',
       },
       {
         vehicleTypes: ['ambulance'],

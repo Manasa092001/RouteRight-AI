@@ -1020,131 +1020,224 @@ export function NavigateView({
         </section>
       </div>
 
-      {/* Selected Route Action Bar: Turn-by-Turn Progress + Official Google Maps Handoff */}
-      {selectedRoute && !selectedRoute.excluded && (
-        <section className="rounded-xl border border-teal-500/40 bg-teal-500/[0.07] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-xs font-semibold uppercase tracking-wider text-teal-300">
-                Recommended for {selectedMeta.label}
-              </div>
-              <h2 className="text-lg font-bold text-slate-50">
-                {selectedRoute.corridorName} ({selectedRoute.totalDistanceKm} km · ~
-                {selectedRoute.estimatedDurationMin} min est. free-flow)
-              </h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              {selectedRoute.turnByTurnSteps && selectedRoute.turnByTurnSteps.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowTurnByTurn((prev) => !prev)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-teal-500 px-4 py-2 text-xs font-semibold text-[#04131C] hover:bg-teal-400"
-                >
-                  <Navigation className="w-3.5 h-3.5" />
-                  {showTurnByTurn ? 'Hide Turn-by-Turn' : 'Start Turn-by-Turn Guidance'}
-                </button>
-              )}
-              {selectedRoute.externalNavigationLinks && (
-                <>
-                  <a
-                    href={selectedRoute.externalNavigationLinks.externalMapsHandoffUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/60 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-100 hover:bg-sky-500/25"
-                  >
-                    Open in Google Maps
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                  <a
-                    href={selectedRoute.externalNavigationLinks.openStreetMapUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-600 bg-[#081423] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
-                  >
-                    OpenStreetMap
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </>
-              )}
-            </div>
-          </div>
+      {/* Dynamic AI Route Instructions Panel (Updates for Selected Green / Orange / Red Route) */}
+      {selectedRoute && routeResponse && (() => {
+        const traffic =
+          selectedRoute.accessibilityStatus ??
+          (selectedRoute.excluded ? 'red' : selectedRoute.status === 'caution' ? 'orange' : 'green');
+        const panelStyle =
+          traffic === 'green'
+            ? 'border-[#22C55E]/60 bg-[#22C55E]/[0.08]'
+            : traffic === 'orange'
+              ? 'border-[#F59E0B]/60 bg-[#F59E0B]/[0.08]'
+              : 'border-[#EF4444]/60 bg-[#EF4444]/[0.10]';
+        const statusPillStyle =
+          traffic === 'green'
+            ? 'bg-[#22C55E] text-[#04131C]'
+            : traffic === 'orange'
+              ? 'bg-[#F59E0B] text-[#04131C]'
+              : 'bg-[#EF4444] text-white';
+        const statusTitle =
+          traffic === 'green'
+            ? 'SUITABLE (GREEN)'
+            : traffic === 'orange'
+              ? 'MODERATE / CAUTION (ORANGE)'
+              : 'INCOMPATIBLE (RED)';
+        const betterAlt =
+          routeResponse.recommendedRoute &&
+          routeResponse.recommendedRoute.routeId !== selectedRoute.routeId
+            ? routeResponse.recommendedRoute
+            : null;
 
-          {selectedRoute.externalNavigationLinks?.googleMapsWarning && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/[0.06] px-3.5 py-2 text-[11px] text-amber-200">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-              <span>{selectedRoute.externalNavigationLinks.googleMapsWarning}</span>
-            </div>
-          )}
-
-          {/* Turn-by-Turn Directions with Interactive Route Progress */}
-          {showTurnByTurn && selectedRoute.turnByTurnSteps && (
-            <div className="rounded-lg border border-slate-700/70 bg-[#081423] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-teal-300">
-                  Step {activeStepIndex + 1} of {selectedRoute.turnByTurnSteps.length} (
-                  {Math.round(((activeStepIndex + 1) / selectedRoute.turnByTurnSteps.length) * 100)}
-                  % route progress)
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={activeStepIndex === 0}
-                    onClick={() => setActiveStepIndex((i) => Math.max(0, i - 1))}
-                    className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1 text-[11px] text-slate-200 disabled:opacity-40"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    Prev
-                  </button>
-                  <button
-                    type="button"
-                    disabled={activeStepIndex >= selectedRoute.turnByTurnSteps.length - 1}
-                    onClick={() =>
-                      setActiveStepIndex((i) =>
-                        Math.min(selectedRoute.turnByTurnSteps!.length - 1, i + 1),
-                      )
-                    }
-                    className="inline-flex items-center gap-1 rounded border border-teal-500/40 bg-teal-500/15 px-2.5 py-1 text-[11px] text-teal-200 disabled:opacity-40"
-                  >
-                    Next Step
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
+        return (
+          <section className={`rounded-xl border-2 p-5 space-y-4 ${panelStyle}`}>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${statusPillStyle}`}>
+                    {statusTitle}
+                  </span>
+                  {selectedRoute.isRecommended && (
+                    <span className="rounded-full border border-teal-400/50 bg-teal-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
+                      ★ Recommended for {selectedMeta.shortLabel}
+                    </span>
+                  )}
+                  <span className="rounded-full border border-slate-600 bg-[#081423] px-2.5 py-0.5 text-[11px] font-mono text-slate-300">
+                    {routeResponse.explanation.source === 'gemini-4-neon'
+                      ? `AI Route Instructions (${routeResponse.explanation.modelName})`
+                      : 'AI Route Instructions (Grounded Engine)'}
+                  </span>
                 </div>
+                <h2 className="text-lg font-bold text-slate-50">
+                  {selectedRoute.corridorName} — {selectedRoute.totalDistanceKm} km · ~
+                  {selectedRoute.estimatedDurationMin} min (est. free-flow)
+                </h2>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full bg-teal-400 transition-all"
-                  style={{
-                    width: `${Math.round(
-                      ((activeStepIndex + 1) / selectedRoute.turnByTurnSteps.length) * 100,
-                    )}%`,
-                  }}
-                />
-              </div>
-              <ol className="divide-y divide-slate-800/80 max-h-56 overflow-y-auto">
-                {selectedRoute.turnByTurnSteps.map((step, idx) => (
-                  <li
-                    key={idx}
-                    onClick={() => setActiveStepIndex(idx)}
-                    className={`px-3 py-2 flex items-center justify-between gap-3 text-xs cursor-pointer rounded ${
-                      idx === activeStepIndex
-                        ? 'bg-teal-500/15 text-slate-50 font-semibold'
-                        : 'text-slate-300 hover:bg-slate-800/40'
-                    }`}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {betterAlt && traffic !== 'green' && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRouteId(betterAlt.routeId)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#22C55E] px-3.5 py-2 text-xs font-bold text-[#04131C] hover:brightness-110"
                   >
-                    <span>
-                      <span className="font-mono text-teal-400 mr-2">{idx + 1}.</span>
-                      {step.instruction}
-                    </span>
-                    <span className="font-mono text-slate-400 whitespace-nowrap">
-                      {step.distanceKm} km
-                    </span>
-                  </li>
-                ))}
-              </ol>
+                    Switch to Recommended: {betterAlt.corridorName.split('(')[0].trim()}
+                  </button>
+                )}
+
+                {traffic !== 'red' && selectedRoute.turnByTurnSteps && selectedRoute.turnByTurnSteps.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTurnByTurn((prev) => !prev)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-teal-500 px-4 py-2 text-xs font-semibold text-[#04131C] hover:bg-teal-400"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    {showTurnByTurn ? 'Hide Turn-by-Turn' : 'Start Turn-by-Turn Guidance'}
+                  </button>
+                )}
+
+                {traffic !== 'red' && selectedRoute.externalNavigationLinks && (
+                  <>
+                    <a
+                      href={selectedRoute.externalNavigationLinks.externalMapsHandoffUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-teal-400/60 bg-[#081423] px-3.5 py-2 text-xs font-semibold text-teal-200 hover:bg-teal-500/15"
+                    >
+                      Open in Google Maps
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    <a
+                      href={selectedRoute.externalNavigationLinks.openStreetMapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-600 bg-[#081423] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                    >
+                      OpenStreetMap
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </>
+                )}
+
+                {traffic === 'red' && (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#EF4444]/60 bg-[#081423] px-3.5 py-2 text-xs font-semibold text-red-300">
+                    <XCircle className="w-4 h-4 text-[#EF4444]" />
+                    Navigation Blocked — Incompatible Route
+                  </span>
+                )}
+              </div>
             </div>
-          )}
-        </section>
-      )}
+
+            {/* Grounded AI Route Driving Instruction specific to Green / Orange / Red selection */}
+            <div className="rounded-lg border border-slate-700/70 bg-[#081423] p-4 space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed">
+              <div className="text-xs font-semibold uppercase tracking-wider text-teal-300 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                AI Driving Instructions for {selectedMeta.label}
+              </div>
+              {traffic === 'green' && (
+                <p>
+                  <strong className="text-[#22C55E]">Suitable Route:</strong>{' '}
+                  {selectedRoute.classificationReason}{' '}
+                  {selectedRoute.isRecommended ? routeResponse.explanation.summary : ''}
+                </p>
+              )}
+              {traffic === 'orange' && (
+                <p>
+                  <strong className="text-[#F59E0B]">Caution & Verification Needed:</strong>{' '}
+                  {selectedRoute.classificationReason}{' '}
+                  {betterAlt
+                    ? `Consider switching to ${betterAlt.corridorName} (${betterAlt.totalDistanceKm} km) for better-supported clearance.`
+                    : 'Proceed slowly, watch for tight clearances, and verify posted local signs.'}
+                </p>
+              )}
+              {traffic === 'red' && (
+                <p>
+                  <strong className="text-[#EF4444]">Incompatible / Do Not Navigate:</strong>{' '}
+                  {selectedRoute.exclusionReasons[0] ?? selectedRoute.classificationReason}{' '}
+                  {betterAlt
+                    ? `Use ${betterAlt.corridorName} (${betterAlt.totalDistanceKm} km) instead.`
+                    : 'Human verification or a last-mile staging point is required.'}
+                </p>
+              )}
+            </div>
+
+            {selectedRoute.externalNavigationLinks?.googleMapsWarning && traffic !== 'red' && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/[0.06] px-3.5 py-2 text-[11px] text-amber-200">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <span>{selectedRoute.externalNavigationLinks.googleMapsWarning}</span>
+              </div>
+            )}
+
+            {/* Turn-by-Turn Directions with Interactive Route Progress */}
+            {showTurnByTurn && traffic !== 'red' && selectedRoute.turnByTurnSteps && (
+              <div className="rounded-lg border border-slate-700/70 bg-[#081423] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-teal-300">
+                    Step {activeStepIndex + 1} of {selectedRoute.turnByTurnSteps.length} (
+                    {Math.round(((activeStepIndex + 1) / selectedRoute.turnByTurnSteps.length) * 100)}
+                    % route progress)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={activeStepIndex === 0}
+                      onClick={() => setActiveStepIndex((i) => Math.max(0, i - 1))}
+                      className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1 text-[11px] text-slate-200 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={activeStepIndex >= selectedRoute.turnByTurnSteps.length - 1}
+                      onClick={() =>
+                        setActiveStepIndex((i) =>
+                          Math.min(selectedRoute.turnByTurnSteps!.length - 1, i + 1),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-teal-500/40 bg-teal-500/15 px-2.5 py-1 text-[11px] text-teal-200 disabled:opacity-40"
+                    >
+                      Next Step
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-teal-400 transition-all"
+                    style={{
+                      width: `${Math.round(
+                        ((activeStepIndex + 1) / selectedRoute.turnByTurnSteps.length) * 100,
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <ol className="divide-y divide-slate-800/80 max-h-56 overflow-y-auto">
+                  {selectedRoute.turnByTurnSteps.map((step, idx) => (
+                    <li
+                      key={idx}
+                      onClick={() => setActiveStepIndex(idx)}
+                      className={`px-3 py-2 flex items-center justify-between gap-3 text-xs cursor-pointer rounded ${
+                        idx === activeStepIndex
+                          ? 'bg-teal-500/15 text-slate-50 font-semibold'
+                          : 'text-slate-300 hover:bg-slate-800/40'
+                      }`}
+                    >
+                      <span>
+                        <span className="font-mono text-teal-400 mr-2">{idx + 1}.</span>
+                        {step.instruction}
+                      </span>
+                      <span className="font-mono text-slate-400 whitespace-nowrap">
+                        {step.distanceKm} km
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {/* Verification Required + Last-Mile Staging Points */}
       {routeResponse?.verificationRequired && (
@@ -1286,139 +1379,118 @@ export function NavigateView({
               Candidate Route Comparison ({allRoutes.length})
             </h2>
 
-            {routeResponse.candidateRoutes.map((route) => {
-              const isSelected = route.routeId === selectedRouteId;
-              const badgeStyle =
-                route.status === 'recommended'
-                  ? 'bg-teal-500/20 text-teal-300 border border-teal-400/40'
-                  : route.status === 'caution'
-                    ? 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
-                    : route.status === 'not_recommended'
-                      ? 'bg-slate-600/30 text-slate-300 border border-slate-500/50'
-                      : 'bg-sky-500/15 text-sky-300 border border-sky-400/40';
-              const badgeLabel =
-                route.status === 'recommended'
-                  ? 'Recommended #1'
-                  : route.status === 'caution'
-                    ? `Caution · Option #${route.rank}`
-                    : route.status === 'not_recommended'
-                      ? `Not Recommended · Option #${route.rank}`
-                      : `Available Alternative #${route.rank}`;
-              const cardBorder = isSelected
-                ? route.status === 'not_recommended'
-                  ? 'border-slate-400 bg-slate-700/20'
-                  : route.status === 'caution'
-                    ? 'border-amber-400 bg-amber-500/[0.08]'
-                    : 'border-teal-400 bg-teal-500/[0.08]'
-                : 'border-slate-700/60 bg-[#0D1B2A] hover:border-slate-500';
-              return (
-                <button
-                  key={route.routeId}
-                  type="button"
-                  onClick={() => setSelectedRouteId(route.routeId)}
-                  className={`w-full text-left rounded-xl border p-4 transition-colors space-y-2.5 ${cardBorder}`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle}`}>
-                        {badgeLabel}
-                      </span>
-                      <span className="text-sm font-semibold text-slate-100">
-                        {route.corridorName}
-                      </span>
-                    </div>
-                    <span
-                      className="text-xs font-mono text-teal-300"
-                      title="Heuristic accessibility assessment based on available OSM tags and community reports — not a validated safety probability."
-                    >
-                      Heuristic Accessibility {route.scoreBreakdown.suitabilityScore}/100
-                    </span>
-                  </div>
+            {/* Unified Traffic-Light Candidate Route Cards (Green / Orange / Red — All Clickable) */}
+            {[...routeResponse.candidateRoutes, ...routeResponse.excludedRoutes]
+              .sort((a, b) => a.corridorName.localeCompare(b.corridorName))
+              .map((route) => {
+                const isSelected = route.routeId === selectedRouteId;
+                const traffic =
+                  route.accessibilityStatus ??
+                  (route.excluded ? 'red' : route.status === 'caution' ? 'orange' : 'green');
+                const hex =
+                  traffic === 'green' ? '#22C55E' : traffic === 'orange' ? '#F59E0B' : '#EF4444';
+                const statusBadgeLabel =
+                  traffic === 'green'
+                    ? 'Suitable (Green)'
+                    : traffic === 'orange'
+                      ? 'Caution (Orange)'
+                      : 'Incompatible (Red)';
+                const roadNames = Array.from(
+                  new Set(route.segments.map((s) => s.segmentName).filter(Boolean)),
+                )
+                  .slice(0, 4)
+                  .join(' → ');
 
-                  {route.notRecommendedReason && (
-                    <div className="rounded-md border border-slate-600/60 bg-[#081423] px-3 py-1.5 text-[11px] text-slate-300">
-                      {route.notRecommendedReason}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div className="rounded-lg bg-[#081423] px-3 py-2">
-                      <div className="text-[10px] text-slate-400">Distance</div>
-                      <div className="font-mono font-semibold text-slate-100">
-                        {route.totalDistanceKm} km
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-[#081423] px-3 py-2">
-                      <div className="text-[10px] text-slate-400">Est. Time (no live traffic)</div>
-                      <div className="font-mono font-semibold text-slate-100">
-                        ~{route.estimatedDurationMin} min
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-[#081423] px-3 py-2">
-                      <div className="text-[10px] text-slate-400">Verified Evidence</div>
-                      <div className="font-mono font-semibold text-slate-100">
-                        {route.evidenceCoveragePercent}%
-                      </div>
-                    </div>
-                  </div>
-
-                  {route.osmAttributesSummary && route.osmAttributesSummary.waysInspected > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-300">
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-teal-300">
-                        {route.osmAttributesSummary.waysInspected} OSM ways inspected
-                      </span>
-                      {route.osmAttributesSummary.roadClasses.slice(0, 3).map((cls) => (
-                        <span key={cls} className="rounded bg-slate-800/80 px-1.5 py-0.5 font-mono">
-                          highway={cls}
-                        </span>
-                      ))}
-                      {route.osmAttributesSummary.surfaces.slice(0, 2).map((surf) => (
-                        <span key={surf} className="rounded bg-slate-800/80 px-1.5 py-0.5 font-mono">
-                          surface={surf}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {route.preferredOverAlternativeSummary && (
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      {route.preferredOverAlternativeSummary}
-                    </p>
-                  )}
-                </button>
-              );
-            })}
-
-            {routeResponse.excludedRoutes.length > 0 && (
-              <div className="space-y-2 pt-1">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-rose-300">
-                  Excluded Incompatible Routes ({routeResponse.excludedRoutes.length})
-                </h3>
-                {routeResponse.excludedRoutes.map((route) => (
+                return (
                   <button
                     key={route.routeId}
                     type="button"
                     onClick={() => setSelectedRouteId(route.routeId)}
-                    className="w-full text-left rounded-xl border border-rose-500/35 bg-[#0D1B2A]/80 p-4 space-y-1.5 hover:border-rose-400"
+                    style={{
+                      borderColor: isSelected ? hex : `${hex}66`,
+                      backgroundColor: isSelected ? `${hex}1A` : '#0D1B2A',
+                    }}
+                    className="w-full text-left rounded-xl border-2 p-4 transition-colors space-y-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                        <XCircle className="w-4 h-4 text-rose-400" />
-                        {route.corridorName}
-                      </span>
-                      <span className="text-xs font-mono text-rose-300">
-                        {route.totalDistanceKm} km · Excluded
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          style={{ backgroundColor: hex }}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            traffic === 'red' ? 'text-white' : 'text-[#04131C]'
+                          }`}
+                        >
+                          {statusBadgeLabel}
+                        </span>
+                        {route.isRecommended && (
+                          <span className="rounded-full border border-teal-400/50 bg-teal-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
+                            ★ Recommended
+                          </span>
+                        )}
+                        <span className="text-sm font-semibold text-slate-100">
+                          {route.corridorName}
+                        </span>
+                      </div>
+                      <span
+                        className="text-xs font-mono text-teal-300"
+                        title="Heuristic accessibility assessment — not a validated safety probability."
+                      >
+                        Heuristic {route.scoreBreakdown.suitabilityScore}/100
                       </span>
                     </div>
-                    <ul className="text-xs text-rose-200 space-y-0.5">
-                      {route.exclusionReasons.map((r, i) => (
-                        <li key={i}>• {r}</li>
-                      ))}
-                    </ul>
+
+                    {roadNames && (
+                      <div className="text-[11px] text-slate-400 truncate">
+                        Roads: <span className="text-slate-200">{roadNames}</span>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2 text-xs">
+                      <div className="rounded-lg bg-[#081423] px-3 py-2">
+                        <div className="text-[10px] text-slate-400">Distance</div>
+                        <div className="font-mono font-semibold text-slate-100">
+                          {route.totalDistanceKm} km
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#081423] px-3 py-2">
+                        <div className="text-[10px] text-slate-400">Est. Time (free-flow)</div>
+                        <div className="font-mono font-semibold text-slate-100">
+                          ~{route.estimatedDurationMin} min
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#081423] px-3 py-2">
+                        <div className="text-[10px] text-slate-400">Evidence Coverage</div>
+                        <div className="font-mono font-semibold text-slate-100">
+                          {route.evidenceCoveragePercent}%
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-slate-200 leading-relaxed">
+                      <strong className="text-slate-100">Classification reason: </strong>
+                      {route.classificationReason ?? route.exclusionReasons[0] ?? route.preferredOverAlternativeSummary}
+                    </p>
+
+                    {(route.verifiedRestrictions?.length ?? 0) > 0 && (
+                      <div className="text-[11px] text-red-300">
+                        <strong>Known restrictions:</strong> {route.verifiedRestrictions![0]}
+                      </div>
+                    )}
+
+                    {(route.supportingEvidence?.length ?? 0) > 0 && (
+                      <div className="text-[11px] text-slate-300 truncate">
+                        <strong>Evidence:</strong> {route.supportingEvidence![0]}
+                      </div>
+                    )}
+
+                    {(route.unknownConditions?.length ?? 0) > 0 && (
+                      <div className="text-[11px] text-amber-300">
+                        <strong>Missing / unverified:</strong> {route.unknownConditions![0]}
+                      </div>
+                    )}
                   </button>
-                ))}
-              </div>
-            )}
+                );
+              })}
           </section>
 
           <section className="lg:col-span-5 space-y-3">

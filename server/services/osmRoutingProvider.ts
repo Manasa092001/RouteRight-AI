@@ -687,67 +687,84 @@ export function evaluateRealWorldOsmRoutes(params: {
     });
   });
 
+  // Assign strict Traffic Light Accessibility Status (green / orange / red) to EVERY real-world route
+  // independently of rank or user selection. Never classify missing evidence as red.
+  for (const route of evaluatedRoutes) {
+    const hasVerifiedExclusion = route.excluded;
+    const hasVehicleBottleneck = route.bottlenecks.some(
+      (b) =>
+        (b.severity === 'high' || b.severity === 'moderate') &&
+        (b.affectedVehicles.length === 0 || b.affectedVehicles.includes(vehicle)),
+    );
+    const hasInsufficientEvidence =
+      (route.osmAttributesSummary?.waysInspected ?? 0) === 0 &&
+      route.verifiedSegmentCount === 0;
+
+    if (hasVerifiedExclusion) {
+      route.accessibilityStatus = 'red';
+      route.mapColor = 'red';
+      route.status = 'excluded';
+      route.classificationReason =
+        route.exclusionReasons[0] ?? 'Verified restriction makes this route incompatible.';
+    } else if (hasVehicleBottleneck) {
+      route.accessibilityStatus = 'orange';
+      route.mapColor = 'orange';
+      route.status = 'caution';
+      const bn = route.bottlenecks[0];
+      route.classificationReason = `Moderate accessibility / caution: ${bn.title} (${bn.description})`;
+    } else if (hasInsufficientEvidence) {
+      route.accessibilityStatus = 'orange';
+      route.mapColor = 'orange';
+      route.status = 'caution';
+      route.classificationReason =
+        'Unverified Conditions: OpenStreetMap road attribute tags could not be confirmed for this corridor. Proceed with caution and obey posted signs.';
+    } else {
+      route.accessibilityStatus = 'green';
+      route.mapColor = 'green';
+      route.status = 'alternative';
+      route.classificationReason = `Suitable for ${vehicle}: evaluated OpenStreetMap attributes and routing profile (${routingProfileUsed}) show no recorded restrictions or high-severity bottlenecks.`;
+    }
+
+    route.supportingEvidence = [
+      ...(route.osmAttributesSummary?.recordedTagsFound ?? []).map((t) => `OSM tag: ${t}`),
+      ...(route.aiPredictions ?? []),
+    ].slice(0, 5);
+    route.isRecommended = false;
+  }
+
+  // Rank compatible routes: GREEN routes first (shortest suitable route recommended by default),
+  // then ORANGE caution routes (lowest composite cost). NEVER recommend a RED route.
   const compatible = evaluatedRoutes
     .filter((r) => !r.excluded)
     .sort((a, b) => {
-      // Motorcycle: recommend the shortest compatible route first; keep longer compatible routes available
-      if (vehicle === 'bike') {
-        if (a.totalDistanceKm !== b.totalDistanceKm) {
-          return a.totalDistanceKm - b.totalDistanceKm;
-        }
+      const aGreen = a.accessibilityStatus === 'green' ? 0 : 1;
+      const bGreen = b.accessibilityStatus === 'green' ? 0 : 1;
+      if (aGreen !== bGreen) return aGreen - bGreen;
+      if (aGreen === 0 && bGreen === 0 && a.totalDistanceKm !== b.totalDistanceKm) {
+        return a.totalDistanceKm - b.totalDistanceKm;
       }
       return a.scoreBreakdown.totalCompositeCost - b.scoreBreakdown.totalCompositeCost;
     });
+
   const excludedRoutes = evaluatedRoutes
     .filter((r) => r.excluded)
     .sort((a, b) => a.totalDistanceKm - b.totalDistanceKm);
 
-  excludedRoutes.forEach((route) => {
-    route.status = 'excluded';
-    route.mapColor = 'red';
-  });
-
   compatible.forEach((route, idx) => {
     route.rank = idx + 1;
     if (idx === 0) {
-      route.status = 'recommended';
-      route.mapColor = 'teal';
+      route.isRecommended = true;
+      route.status = route.accessibilityStatus === 'green' ? 'recommended' : 'caution';
       if (excludedRoutes.length > 0) {
-        route.preferredOverAlternativeSummary = `Recommended ahead of excluded corridor ${excludedRoutes[0].corridorName} (${excludedRoutes[0].exclusionReasons[0]}).`;
+        route.preferredOverAlternativeSummary = `Recommended ahead of incompatible (Red) corridor ${excludedRoutes[0].corridorName}: ${excludedRoutes[0].exclusionReasons[0]}`;
       } else if (compatible.length > 1) {
         const alt = compatible[1];
         route.preferredOverAlternativeSummary =
-          vehicle === 'bike'
-            ? `Recommended shortest compatible route for Motorcycle / Scooter (${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min est. free-flow). Longer compatible alternatives remain available and selectable.`
-            : `Recommended #1 for ${vehicle} (Heuristic Accessibility ${route.scoreBreakdown.suitabilityScore}/100, ${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min est.) ahead of ${alt.corridorName} (${alt.scoreBreakdown.suitabilityScore}/100, ${alt.totalDistanceKm} km).`;
+          route.accessibilityStatus === 'green'
+            ? `Recommended shortest suitable (Green) route for ${vehicle} (${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min est. free-flow). All other candidate routes remain visible and inspectable.`
+            : `Best-supported caution (Orange) route for ${vehicle} (${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min est. free-flow) ahead of ${alt.corridorName} (${alt.totalDistanceKm} km). Verify local clearance before departing.`;
       } else {
         route.preferredOverAlternativeSummary = `Best available OpenStreetMap route (${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min est. free-flow) evaluated for ${vehicle}.`;
-      }
-    } else {
-      // Never grey out a route merely for being ranked #2/#3 or for missing road tags.
-      // Grey ('not_recommended') ONLY when specific evidence-supported accessibility concerns exist.
-      const specificHighBottleneck = route.bottlenecks.find(
-        (b) =>
-          b.severity === 'high' &&
-          (b.affectedVehicles.length === 0 || b.affectedVehicles.includes(vehicle)),
-      );
-      const specificModerateConcern = route.bottlenecks.find(
-        (b) =>
-          b.severity === 'moderate' &&
-          (b.affectedVehicles.length === 0 || b.affectedVehicles.includes(vehicle)),
-      );
-
-      if (vehicle !== 'bike' && specificHighBottleneck) {
-        route.status = 'not_recommended';
-        route.mapColor = 'grey';
-        route.notRecommendedReason = `Not recommended for ${vehicle}: ${specificHighBottleneck.title} (${specificHighBottleneck.description})`;
-      } else if (specificModerateConcern) {
-        route.status = 'caution';
-        route.mapColor = 'orange';
-        route.notRecommendedReason = `Caution advised: ${specificModerateConcern.title}`;
-      } else {
-        route.status = 'alternative';
-        route.mapColor = 'blue';
       }
     }
   });

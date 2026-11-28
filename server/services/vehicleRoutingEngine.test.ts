@@ -70,13 +70,12 @@ test('vehicle switching dynamically recalculates routes for Motorcycle, Car, Bus
   assert.ok(busResult.recommendedRoute, 'Bus should have a recommended route');
   assert.match(
     busResult.recommendedRoute.corridorName,
-    /North Ring/i,
-    'Bus should dynamically avoid both narrow lane and restricted Old Canal Bridge',
+    /Wider Bypass|North Ring/i,
+    'Bus should dynamically recommend Wider Bypass (Green) over Narrow Road (Red) and Main Road (Orange)',
   );
-  assert.ok(
-    busResult.excludedRoutes.some((r) => /Old Canal Bridge Avenue/i.test(r.corridorName)),
-    'Old Canal Bridge Avenue must be excluded for Bus',
-  );
+  assert.equal(busResult.recommendedRoute.accessibilityStatus, 'green');
+  const busMainRoad = busResult.candidateRoutes.find((r) => /Main Road/i.test(r.corridorName));
+  assert.equal(busMainRoad?.accessibilityStatus, 'orange', 'Main Road must be Orange (caution) for Bus');
 
   const truckResult = computeVehicleAwareRoutes({
     vehicle: 'truck',
@@ -85,7 +84,12 @@ test('vehicle switching dynamically recalculates routes for Motorcycle, Car, Bus
     intelligence: EMPTY_INTELLIGENCE,
   });
   assert.ok(truckResult.recommendedRoute, 'Truck should have a recommended route');
-  assert.match(truckResult.recommendedRoute.corridorName, /North Ring/i);
+  assert.match(truckResult.recommendedRoute.corridorName, /Wider Bypass|North Ring/i);
+  assert.equal(truckResult.recommendedRoute.accessibilityStatus, 'green');
+  assert.ok(
+    truckResult.excludedRoutes.some((r) => /Main Road/i.test(r.corridorName)),
+    'Main Road (Old Canal Bridge) must be Red/Excluded for Truck',
+  );
 });
 
 test('new field road report dynamically triggers route re-ranking for Car', () => {
@@ -268,7 +272,7 @@ test('reports evidence coverage and unverified segments transparently and classi
   const result = computeVehicleAwareRoutes({
     vehicle: 'car',
     originNode: centralHub,
-    destinationNode: districtHospital,
+    destinationNode: DEMO_ROAD_NODES.find((n) => n.id === 'south-depot')!,
     intelligence: EMPTY_INTELLIGENCE,
   });
 

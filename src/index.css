@@ -54,3 +54,19 @@
     scroll-behavior: auto !important;
   }
 }
+
+.rr-route-label {
+  background: rgba(7, 17, 30, 0.92) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.45) !important;
+  border-radius: 6px !important;
+  padding: 2px 7px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+  white-space: nowrap !important;
+}
+
+.rr-route-label::before {
+  display: none !important;
+}

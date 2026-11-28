@@ -138,75 +138,78 @@ export function NavigationMap({
       }
     }
 
-    // 2. Excluded routes (dashed crimson)
+    // 2 & 3. Render ALL candidate routes using the strict Traffic Light Accessibility Protocol:
+    //   GREEN (#22C55E) = Suitable
+    //   ORANGE (#F59E0B) = Moderate accessibility / Caution / Unverified
+    //   RED (#EF4444) = Incompatible / Serious evidence-supported risk
+    // Full bright visibility (no grey/blue/dimmed opacity). Recommended = thicker line.
     if (routeResponse) {
-      for (const route of routeResponse.excludedRoutes) {
-        const isSelected = route.routeId === selectedRouteId;
-        const latlngs = route.geometry.map((p): [number, number] => [p.lat, p.lng]);
-        const line = L.polyline(latlngs, {
-          color: '#f43f5e',
-          weight: isSelected ? 6 : 3.5,
-          opacity: isSelected ? 0.95 : 0.65,
-          dashArray: '7 7',
-        })
-          .bindPopup(
-            `<div style="font-size:12px;color:#0f172a;max-width:240px;">
-              <strong>Excluded: ${escapeHtml(route.corridorName)}</strong><br/>
-              <span>${route.totalDistanceKm} km (demo)</span><br/>
-              <span style="color:#be123c;">${escapeHtml(route.exclusionReasons[0] ?? 'Incompatible for selected vehicle')}</span>
-            </div>`,
-          )
-          .addTo(group);
-        line.on('click', () => onSelectRoute(route.routeId));
-      }
-
-      // 3. Compatible candidate routes (alternatives first, then active/recommended on top)
-      const sortedCompatible = [...routeResponse.candidateRoutes].sort((a, b) => {
-        const aSelected = a.routeId === selectedRouteId ? 1 : 0;
-        const bSelected = b.routeId === selectedRouteId ? 1 : 0;
-        return aSelected - bSelected;
+      const allRoutes = [
+        ...routeResponse.excludedRoutes,
+        ...routeResponse.candidateRoutes,
+      ].sort((a, b) => {
+        const aSel = a.routeId === selectedRouteId ? 2 : a.isRecommended ? 1 : 0;
+        const bSel = b.routeId === selectedRouteId ? 2 : b.isRecommended ? 1 : 0;
+        return aSel - bSel;
       });
 
-      for (const route of sortedCompatible) {
+      for (const route of allRoutes) {
         const isSelected = route.routeId === selectedRouteId;
-        const isRecommended = route.status === 'recommended' || route.rank === 1;
+        const isRecommended = Boolean(route.isRecommended);
         const latlngs = route.geometry.map((p): [number, number] => [p.lat, p.lng]);
+        const trafficColor =
+          route.accessibilityStatus ??
+          (route.excluded ? 'red' : route.status === 'caution' ? 'orange' : 'green');
 
-        // Exact 5-tier map color contract:
-        // Teal = Recommended, Blue = Available alternative, Grey = Not recommended (specific concern),
-        // Orange = Caution (uncertain conditions), Red = Excluded/Incompatible
-        const color =
-          route.status === 'recommended'
-            ? '#2dd4bf'
-            : route.status === 'caution'
-              ? '#f59e0b'
-              : route.status === 'not_recommended'
-                ? '#94a3b8'
-                : '#38bdf8';
+        const hexColor =
+          trafficColor === 'green'
+            ? '#22C55E'
+            : trafficColor === 'orange'
+              ? '#F59E0B'
+              : '#EF4444';
 
-        const statusLabel =
-          route.status === 'recommended'
-            ? 'Recommended'
-            : route.status === 'not_recommended'
-              ? 'Not Recommended'
-              : route.status === 'caution'
-                ? 'Caution'
-                : `Available Alternative #${route.rank}`;
+        const statusWord =
+          trafficColor === 'green'
+            ? 'Suitable'
+            : trafficColor === 'orange'
+              ? 'Caution'
+              : 'Incompatible';
+
+        // Bright selection halo underneath selected route without changing its traffic-light color
+        if (isSelected) {
+          L.polyline(latlngs, {
+            color: '#FFFFFF',
+            weight: isRecommended ? 12 : 10,
+            opacity: 0.45,
+          }).addTo(group);
+        }
 
         const line = L.polyline(latlngs, {
-          color,
-          weight: isSelected ? 7 : isRecommended ? 5.5 : 4.5,
-          opacity: isSelected ? 1 : route.status === 'not_recommended' ? 0.65 : 0.85,
+          color: hexColor,
+          weight: isRecommended ? 7.5 : isSelected ? 6.5 : 5,
+          opacity: 1,
         })
           .bindPopup(
-            `<div style="font-size:12px;color:#0f172a;max-width:250px;">
-              <strong>${statusLabel}: ${escapeHtml(route.corridorName)}</strong><br/>
-              <span>${route.totalDistanceKm} km · ~${route.estimatedDurationMin} min</span><br/>
-              <span>Heuristic Accessibility: ${route.scoreBreakdown.suitabilityScore}/100 · Evidence: ${route.evidenceCoveragePercent}%</span>
-              ${route.notRecommendedReason ? `<br/><em style="color:#475569;">${escapeHtml(route.notRecommendedReason)}</em>` : ''}
+            `<div style="font-size:12px;color:#0f172a;max-width:260px;">
+              <strong>${escapeHtml(route.corridorName)}</strong>${isRecommended ? ' · <span style="color:#15803d;">Recommended</span>' : ''}<br/>
+              <span>Status: <strong style="color:${hexColor};">${statusWord.toUpperCase()}</strong> · ${route.totalDistanceKm} km · ~${route.estimatedDurationMin} min</span><br/>
+              <span>${escapeHtml(route.classificationReason ?? route.exclusionReasons[0] ?? '')}</span>
             </div>`,
           )
           .addTo(group);
+
+        // Display short route name directly on the map at the route midpoint
+        const midPt = latlngs[Math.floor(latlngs.length / 2)];
+        if (midPt) {
+          const shortTitle = route.corridorName.split('(')[0].trim();
+          const labelText = `${shortTitle} (${route.totalDistanceKm} km)${isRecommended ? ' ★' : ''}`;
+          line.bindTooltip(labelText, {
+            permanent: true,
+            direction: 'center',
+            className: 'rr-route-label',
+          });
+        }
+
         for (const pt of latlngs) boundsPoints.push(pt);
         line.on('click', () => onSelectRoute(route.routeId));
       }
@@ -315,27 +318,20 @@ export function NavigationMap({
 
       {/* Explicit Demonstration & Map Legend Overlay */}
       <div className="border-t border-slate-800/80 bg-[#0A1626] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-300">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-1 rounded bg-teal-400 inline-block" />
-            Recommended
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-100">
+            <span className="w-4 h-1.5 rounded inline-block" style={{ backgroundColor: '#22C55E' }} />
+            Suitable (Green)
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-1 rounded bg-sky-400 inline-block" />
-            Alternative
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-100">
+            <span className="w-4 h-1.5 rounded inline-block" style={{ backgroundColor: '#F59E0B' }} />
+            Caution / Unverified (Orange)
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-1 rounded bg-slate-400 inline-block" />
-            Not Recommended
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-100">
+            <span className="w-4 h-1.5 rounded inline-block" style={{ backgroundColor: '#EF4444' }} />
+            Incompatible (Red)
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-1 rounded bg-amber-400 inline-block" />
-            Caution
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-0.5 border-t-2 border-dashed border-rose-400 inline-block" />
-            Incompatible
-          </span>
+          <span className="text-slate-400">★ Thicker line = Recommended</span>
         </div>
         <span className="text-slate-400 font-mono">
           {routeResponse?.providerMode === 'valhalla_osm'

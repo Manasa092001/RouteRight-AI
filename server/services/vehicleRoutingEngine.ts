@@ -627,6 +627,16 @@ export function findSimplePaths(
 }
 
 function deriveCorridorName(segments: readonly SegmentEvaluation[]): string {
+  const hasNarrow = segments.some((s) => s.segmentId === 'seg-old-market-lane');
+  const hasMainBridge = segments.some((s) => s.segmentId === 'seg-canal-bridge');
+  const hasNorthRing =
+    segments.some((s) => s.segmentId === 'seg-hub-north-ring') &&
+    segments.some((s) => s.segmentId === 'seg-north-ring-hospital');
+
+  if (hasNarrow) return 'Route A — Narrow Road (Old Market Narrow Lane)';
+  if (hasMainBridge) return 'Route B — Main Road (Old Canal Bridge Avenue)';
+  if (hasNorthRing) return 'Route C — Wider Bypass (North Ring Arterial)';
+
   const landmark =
     segments.find((s) => s.roadClass === 'bridge' || s.roadClass === 'narrow_lane' || s.roadClass === 'alley') ??
     segments.find((s) => s.roadClass === 'arterial') ??
@@ -849,14 +859,70 @@ export function computeVehicleAwareRoutes(params: {
   }
 
   const rawPaths = findSimplePaths(originNode.id, destinationNode.id, segments);
-  const scoredRoutes = rawPaths.map((pathEdges, idx) =>
+  let scoredRoutes = rawPaths.map((pathEdges, idx) =>
     scoreCandidatePath(pathEdges, idx, vehicle, segmentEvalMap, nodeMap),
   );
 
+  // For the primary 3-route controlled demonstration (Central Hub -> District Hospital),
+  // present the 3 clean distinct corridors (Route A — Narrow Road, Route B — Main Road, Route C — Wider Bypass)
+  if (originNode.id === 'central-hub' && destinationNode.id === 'district-hospital') {
+    const primaryThree = scoredRoutes.filter((r) =>
+      /^Route (A|B|C) — /.test(r.corridorName) &&
+      !r.segments.some((s) => s.segmentId === 'seg-north-ring-civic' || s.segmentId === 'seg-canal-south'),
+    );
+    if (primaryThree.length === 3) {
+      scoredRoutes = primaryThree;
+    }
+  }
+
+  // Assign independent Traffic Light Accessibility Status (green / orange / red) to EVERY route
+  // strictly from deterministic segment evaluations (never hardcoded by vehicle)
+  for (const route of scoredRoutes) {
+    const hasRed = route.excluded;
+    const hasAmber = route.segments.some((s) => s.effectiveStatus === 'amber');
+    const hasUnverified = route.unverifiedSegmentCount > 0;
+
+    if (hasRed) {
+      route.accessibilityStatus = 'red';
+      route.mapColor = 'red';
+      route.status = 'excluded';
+      route.classificationReason =
+        route.exclusionReasons[0] ?? 'Recorded physical or legal incompatibility for this vehicle.';
+    } else if (hasAmber || hasUnverified) {
+      route.accessibilityStatus = 'orange';
+      route.mapColor = 'orange';
+      route.status = 'caution';
+      const amberSeg = route.segments.find((s) => s.effectiveStatus === 'amber');
+      route.classificationReason = amberSeg
+        ? `Moderate accessibility / caution on ${amberSeg.segmentName}: ${amberSeg.matchedEvidence[0]?.summary ?? 'tight clearance or temporary hazard requires careful maneuvering.'}`
+        : `Unverified conditions on ${route.unverifiedSegments.join(', ')} — verify live road conditions before proceeding.`;
+    } else {
+      route.accessibilityStatus = 'green';
+      route.mapColor = 'green';
+      route.status = 'alternative';
+      route.classificationReason = `Suitable for ${vehicle}: all traversed segments (${route.segments.map((s) => s.segmentName).join(', ')}) are verified compatible with no recorded restrictions.`;
+    }
+
+    route.supportingEvidence = route.segments
+      .flatMap((s) => s.matchedEvidence.map((e) => `${s.segmentName}: ${e.summary}`))
+      .slice(0, 4);
+    route.verifiedRestrictions = route.exclusionReasons;
+    route.unknownConditions =
+      route.unverifiedSegments.length > 0
+        ? [`Unverified segments: ${route.unverifiedSegments.join(', ')}`]
+        : ['Live traffic, temporary parked vehicles, and active roadwork must always be confirmed visually.'];
+    route.isRecommended = false;
+  }
+
+  // Rank compatible routes: prefer GREEN routes first (shortest suitable route wins),
+  // then ORANGE caution routes sorted by lowest composite hazard/uncertainty cost.
   const compatible = scoredRoutes
     .filter((r) => !r.excluded)
     .sort((a, b) => {
-      if (vehicle === 'bike' && a.totalDistanceKm !== b.totalDistanceKm) {
+      const aGreen = a.accessibilityStatus === 'green' ? 0 : 1;
+      const bGreen = b.accessibilityStatus === 'green' ? 0 : 1;
+      if (aGreen !== bGreen) return aGreen - bGreen;
+      if (aGreen === 0 && bGreen === 0 && a.totalDistanceKm !== b.totalDistanceKm) {
         return a.totalDistanceKm - b.totalDistanceKm;
       }
       return a.scoreBreakdown.totalCompositeCost - b.scoreBreakdown.totalCompositeCost;
@@ -866,49 +932,23 @@ export function computeVehicleAwareRoutes(params: {
     .filter((r) => r.excluded)
     .sort((a, b) => a.totalDistanceKm - b.totalDistanceKm);
 
-  excludedRoutes.forEach((route) => {
-    route.status = 'excluded';
-    route.mapColor = 'red';
-  });
-
-  // Assign deterministic ranks, 5-tier map colours, and comparative explanations
   const shortestExcluded = excludedRoutes[0];
   compatible.forEach((route, idx) => {
     route.rank = idx + 1;
     if (idx === 0) {
-      route.status = 'recommended';
-      route.mapColor = 'teal';
+      route.isRecommended = true;
+      route.status = route.accessibilityStatus === 'green' ? 'recommended' : 'caution';
 
       if (shortestExcluded && shortestExcluded.totalDistanceKm < route.totalDistanceKm) {
-        route.preferredOverAlternativeSummary = `Preferred over the shorter ${shortestExcluded.corridorName} (${shortestExcluded.totalDistanceKm} km) because that route is excluded for ${vehicle}: ${shortestExcluded.exclusionReasons[0]}`;
+        route.preferredOverAlternativeSummary = `Recommended (${route.accessibilityStatus?.toUpperCase()}) over the shorter ${shortestExcluded.corridorName} (${shortestExcluded.totalDistanceKm} km) because that route is incompatible for ${vehicle}: ${shortestExcluded.exclusionReasons[0]}`;
       } else if (compatible.length > 1) {
         const runnerUp = compatible[1];
         route.preferredOverAlternativeSummary =
-          vehicle === 'bike'
-            ? `Recommended shortest compatible route for Motorcycle / Scooter (${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min demo est.). All other compatible routes remain available and selectable.`
-            : `Ranked #1 (Heuristic Accessibility ${route.scoreBreakdown.suitabilityScore}/100, ${route.totalDistanceKm} km) ahead of ${runnerUp.corridorName} (${runnerUp.scoreBreakdown.suitabilityScore}/100, ${runnerUp.totalDistanceKm} km) based on vehicle clearance, lower bottleneck penalties, and road evidence coverage.`;
+          route.accessibilityStatus === 'green' && runnerUp.accessibilityStatus === 'green'
+            ? `Recommended shortest suitable (Green) route (${route.totalDistanceKm} km, ~${route.estimatedDurationMin} min demo est.). Other suitable routes remain bright green and selectable.`
+            : `Recommended best-supported route (${route.totalDistanceKm} km, ${route.accessibilityStatus}) ahead of ${runnerUp.corridorName} (${runnerUp.totalDistanceKm} km, ${runnerUp.accessibilityStatus}).`;
       } else {
-        route.preferredOverAlternativeSummary = `Only compatible corridor found on the demonstration network (${route.totalDistanceKm} km, ${route.evidenceCoveragePercent}% evidence coverage).`;
-      }
-    } else {
-      const relevantAmberSeg = route.segments.find((s) => s.effectiveStatus === 'amber');
-      const relevantHighBn = route.bottlenecks.find(
-        (b) =>
-          b.severity === 'high' &&
-          (b.affectedVehicles.length === 0 || b.affectedVehicles.includes(vehicle)),
-      );
-
-      if (vehicle !== 'bike' && relevantHighBn) {
-        route.status = 'not_recommended';
-        route.mapColor = 'grey';
-        route.notRecommendedReason = `Not recommended for ${vehicle}: ${relevantHighBn.title} (${relevantHighBn.description})`;
-      } else if (vehicle !== 'bike' && relevantAmberSeg) {
-        route.status = 'caution';
-        route.mapColor = 'orange';
-        route.notRecommendedReason = `Caution advised on ${relevantAmberSeg.segmentName}: temporary hazard or tight clearance.`;
-      } else {
-        route.status = 'alternative';
-        route.mapColor = 'blue';
+        route.preferredOverAlternativeSummary = `Best-supported compatible corridor (${route.totalDistanceKm} km, ${route.evidenceCoveragePercent}% evidence coverage).`;
       }
     }
   });

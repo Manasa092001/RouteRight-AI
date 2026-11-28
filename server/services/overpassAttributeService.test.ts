@@ -197,28 +197,41 @@ test('reuses shared spatial OSM evidence cache across multiple vehicle routes sh
   assert.equal(batchResult[1][0].name, 'MG Road');
 });
 
-test('controlled demo gives Motorcycle 3+ compatible routes with shortest teal and alternatives blue (never greyed out)', async () => {
+test('controlled 3-route demonstration produces exact Traffic Light matrix across all 6 motorized vehicles', async () => {
   const { DEMO_ROAD_NODES } = await import('./demoRoadNetwork');
   const { computeVehicleAwareRoutes } = await import('./vehicleRoutingEngine');
   const origin = DEMO_ROAD_NODES.find((n) => n.id === 'central-hub')!;
   const dest = DEMO_ROAD_NODES.find((n) => n.id === 'district-hospital')!;
+  const emptyIntel = { aiObservations: [], humanFeedback: [], fieldReports: [] };
 
-  const bike = computeVehicleAwareRoutes({
-    vehicle: 'bike',
-    originNode: origin,
-    destinationNode: dest,
-    intelligence: { aiObservations: [], humanFeedback: [], fieldReports: [] },
-  });
+  const expectedMatrix = {
+    bike: { A: 'green', B: 'green', C: 'green', rec: 'Route A' },
+    auto: { A: 'orange', B: 'green', C: 'green', rec: 'Route B' },
+    car: { A: 'red', B: 'green', C: 'green', rec: 'Route B' },
+    bus: { A: 'red', B: 'orange', C: 'green', rec: 'Route C' },
+    truck: { A: 'red', B: 'red', C: 'green', rec: 'Route C' },
+    ambulance: { A: 'red', B: 'orange', C: 'green', rec: 'Route C' },
+  } as const;
 
-  assert.ok(bike.candidateRoutes.length >= 3, 'Motorcycle must have at least 3 compatible routes in controlled demo');
-  assert.equal(bike.candidateRoutes[0].status, 'recommended');
-  assert.equal(bike.candidateRoutes[0].mapColor, 'teal');
-  assert.equal(bike.candidateRoutes[1].status, 'alternative');
-  assert.equal(bike.candidateRoutes[1].mapColor, 'blue');
-  assert.equal(bike.candidateRoutes[2].status, 'alternative');
-  assert.equal(bike.candidateRoutes[2].mapColor, 'blue');
-  assert.ok(
-    bike.candidateRoutes[0].totalDistanceKm <= bike.candidateRoutes[1].totalDistanceKm,
-    'Shortest compatible route must be recommended first for Motorcycle',
-  );
+  for (const [vehicle, exp] of Object.entries(expectedMatrix)) {
+    const res = computeVehicleAwareRoutes({
+      vehicle: vehicle as keyof typeof expectedMatrix,
+      originNode: origin,
+      destinationNode: dest,
+      intelligence: emptyIntel,
+    });
+    const all = [...res.candidateRoutes, ...res.excludedRoutes];
+    assert.equal(all.length, 3, `${vehicle} must have exactly 3 clean demo routes`);
+    const routeA = all.find((r) => r.corridorName.startsWith('Route A'))!;
+    const routeB = all.find((r) => r.corridorName.startsWith('Route B'))!;
+    const routeC = all.find((r) => r.corridorName.startsWith('Route C'))!;
+
+    assert.equal(routeA.accessibilityStatus, exp.A, `${vehicle} Route A must be ${exp.A}`);
+    assert.equal(routeB.accessibilityStatus, exp.B, `${vehicle} Route B must be ${exp.B}`);
+    assert.equal(routeC.accessibilityStatus, exp.C, `${vehicle} Route C must be ${exp.C}`);
+    assert.ok(
+      res.recommendedRoute?.corridorName.startsWith(exp.rec),
+      `${vehicle} recommended route must start with ${exp.rec}, got ${res.recommendedRoute?.corridorName}`,
+    );
+  }
 });
