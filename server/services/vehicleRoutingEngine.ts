@@ -152,15 +152,35 @@ export function matchesSegmentByLabel(
   segment: RoadNetworkSegment,
 ): boolean {
   const segName = normalizeLabel(segment.name);
+  const normRoadLabel = normalizeLabel(roadLabel);
   const combined = normalizeLabel(`${roadLabel} ${areaContext ?? ''}`);
-  if (!combined || !segName) {
+  if (!combined || !segName || normRoadLabel.length < 5) {
     return false;
   }
-  if (combined.includes(segName) || segName.includes(normalizeLabel(roadLabel))) {
-    return normalizeLabel(roadLabel).length >= 5;
+  if (combined.includes(segName)) {
+    return true;
   }
-  // Match significant multi-word tokens (e.g. "canal bridge", "old market", "temple alley")
-  const segTokens = segName.split(' ').filter((t) => t.length >= 4 && t !== 'road' && t !== 'avenue' && t !== 'lane');
+  // Match at least 2 distinctive non-generic tokens (e.g. "canal bridge", "old market", "temple alley")
+  const genericStopWords = new Set([
+    'road',
+    'street',
+    'lane',
+    'avenue',
+    'boulevard',
+    'scan',
+    'sample',
+    'photo',
+    'image',
+    'urban',
+    'rural',
+    'highway',
+    'main',
+    'link',
+    'approach',
+  ]);
+  const segTokens = segName
+    .split(' ')
+    .filter((t) => t.length >= 4 && !genericStopWords.has(t));
   if (segTokens.length >= 2) {
     const matchedTokens = segTokens.filter((token) => combined.includes(token));
     return matchedTokens.length >= 2;
@@ -394,16 +414,13 @@ export function evaluateSegmentForVehicle(
       });
 
       if (isCorroboratedIdentity) {
-        if (aiAssessment.dimensions) {
-          physicalStatus = worstStatus(physicalStatus, aiAssessment.dimensions.physicalAccessibility.status);
-          legalStatus = worstStatus(legalStatus, aiAssessment.dimensions.legalAccessibility.status);
-          operationalStatus = worstStatus(operationalStatus, aiAssessment.dimensions.operationalSafety.status);
-        } else {
-          physicalStatus = worstStatus(physicalStatus, aiAssessment.status);
-        }
-
+        // Use the reconciled overall vehicle assessment status so "no sign visible in photo"
+        // (legalAccessibility='amber') does not falsely downgrade an otherwise suitable green road.
         if (aiAssessment.status === 'red') {
+          physicalStatus = 'red';
           exclusionReason = `AI Road Scan (${obs.modelName}) flagged ${segment.name} unsuitable: ${aiAssessment.reason}`;
+        } else if (aiAssessment.status === 'amber') {
+          operationalStatus = worstStatus(operationalStatus, 'amber');
         }
       } else if (aiAssessment.status !== 'green') {
         operationalStatus = worstStatus(operationalStatus, 'amber');
